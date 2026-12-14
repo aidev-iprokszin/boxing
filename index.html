@@ -96,7 +96,8 @@ const FX = {
 const DIFF = {
   easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45 },
   medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40 },
-  hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35 }
+  hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35 },
+  pro:    { react: 0.12, aim: 2,  aggr: 0.9,  cool: 0.35, rest: 45, tactical: true }
 };
 
 // ---------- Setup ----------
@@ -340,7 +341,8 @@ function moveBoxer(b, mx, my, dt) {
 
 // ---------- AI ----------
 function aiThink(b, dt) {
-  const d = opp(b), cfg = DIFF[G.diff], a = b.ai;
+  const d = opp(b), cfg = DIFF[b.ai.diff || G.diff], a = b.ai;
+  if (cfg.tactical) return aiTactical(b, d, cfg, dt);
   a.t -= dt; a.cool -= dt; a.modeT -= dt;
   if (a.t <= 0) {
     a.t = cfg.react * (0.7 + Math.random() * 0.6);
@@ -374,6 +376,59 @@ function aiThink(b, dt) {
     } else if (dist > 40 && dist < 80 && Math.random() < 0.02 * cfg.aggr) {
       if (throwPunch(b, 1 - a.hand)) a.cool = cfg.cool; // jab to keep them busy
     }
+  }
+}
+
+// Pro opponent: paces stamina, counter-punches into the side you just opened,
+// sidesteps when you line up a punch, presses when you're tired or hurt,
+// and protects a points lead late in the round.
+function aiTactical(b, d, cfg, dt) {
+  const a = b.ai;
+  a.t -= dt; a.cool -= dt; a.modeT -= dt;
+  const dist = (d.y - b.y) * b.face;                  // >0: opponent is in front
+  const handX = i => b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X;  // where our glove ends
+  const theirX = i => d.x - d.face * (i === 0 ? -1 : 1) * PUNCH_X; // where theirs ends
+  const theyThrow = d.punches.findIndex(p => p.t >= 0 && p.t < EXT);
+  const theyOpen = d.punches.findIndex(p => p.t >= 0);  // that side's guard is away
+  const aligned = Math.min(Math.abs(theirX(0) - b.x), Math.abs(theirX(1) - b.x)) < 12;
+  if (a.t <= 0) {
+    a.t = cfg.react * (0.8 + Math.random() * 0.4);
+    const lead = b.points - d.points, late = G.timer < 15;
+    if (b.stamina < cfg.rest) { a.mode = 'recover'; }
+    else if (a.mode === 'recover' && b.stamina < 80) { /* keep recovering */ }
+    else if (d.stamina < 30 || d.health < 15 || (late && lead < 0)) a.mode = 'kill';
+    else if (late && lead > 0) a.mode = 'guard';
+    else if (a.mode !== 'probe' && Math.random() < 0.12) { a.mode = 'probe'; a.modeT = 1.2; }
+    else if (a.mode === 'probe' && a.modeT <= 0) a.mode = 'counter';
+    else if (!['counter', 'probe'].includes(a.mode)) a.mode = 'counter';
+    // pick the hand that needs the smaller step to line up with their nose
+    const need = i => d.x + b.face * (i === 0 ? -1 : 1) * PUNCH_X;
+    a.hand = Math.abs(need(0) - b.x) < Math.abs(need(1) - b.x) ? 0 : 1;
+    const err = (Math.random() * 2 - 1) * cfg.aim;
+    a.tx = need(a.hand) + err;
+    const range = { recover: 150, guard: 110, counter: 100, probe: 66, kill: 64 }[a.mode];
+    a.ty = d.y - b.face * range;
+    // step in right after they throw: their glove is out, our window is open
+    if (theyOpen >= 0 && a.mode !== 'recover' && dist < 120) a.ty = d.y - b.face * 64;
+    // sidestep a punch that is lined up on our head
+    if (theyThrow >= 0 && aligned && dist < 100 && Math.random() < 0.6) {
+      const side = b.x < W / 2 ? 1 : -1;
+      a.tx = b.x + side * 34; a.ty = b.y - b.face * 12;
+    }
+    if (a.mode === 'recover' && aligned) a.tx = d.x + (b.x < d.x ? -55 : 55);
+  }
+  let mx = a.tx - b.x, my = a.ty - b.y;
+  const l = Math.hypot(mx, my);
+  if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  moveBoxer(b, mx, my, dt);
+  // punch only clean shots at the nose, and only with stamina to spare
+  if (a.mode === 'recover' || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
+  const reserve = a.mode === 'kill' ? 15 : 35;
+  if (b.stamina < reserve) return;
+  const off = Math.abs(handX(a.hand) - d.x);
+  const counter = theyOpen >= 0;
+  if (off < 6 + (counter ? 4 : 0) && Math.random() < cfg.aggr) {
+    if (throwPunch(b, a.hand)) a.cool = cfg.cool * (counter ? 0.5 : 0.8 + Math.random() * 0.6);
   }
 }
 
@@ -453,6 +508,8 @@ function endRound(how, winner, loser) {
 
 function nextAfterRound() {
   if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) showMatchCard(); return; }
+  // Pro: heal half of the remaining health between rounds
+  if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 1.5);
   G.round++; startRound();
 }
 
@@ -473,7 +530,7 @@ function showTitle() {
 const LEVELS = [
   { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
   { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
-  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Pro', diff: 'hard', rounds: 9 }] }
+  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Pro', diff: 'pro', rounds: 9, heal: true }] }
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
@@ -496,7 +553,7 @@ function showRoundCard() {
   overlay.innerHTML = `<div class="card"><h2>${head}</h2>
     <div class="score"><span class="red">${red.points}</span> : <span class="blue">${blue.points}</span></div>
     <p>Rounds won: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span></p>
-    <p>Health carries over. Stamina refills for the next round.</p>
+    <p>${G.level && G.level.heal ? 'Each boxer heals half of their remaining health.' : 'Health carries over.'} Stamina refills for the next round.</p>
     <div class="row"><button id="nextBtn">${r.matchOver ? 'See result' : 'Next round'}</button></div></div>`;
   document.getElementById('nextBtn').onclick = () => { audio(); nextAfterRound(); };
 }
