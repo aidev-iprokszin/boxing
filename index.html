@@ -48,7 +48,7 @@
   #overlay button.alt { background: #5a6088; color: #fff; }
   #overlay .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
   #overlay .col { display: flex; flex-direction: column; gap: 8px; background: #22253a; border-radius: 12px; padding: 10px 6px; }
-  #overlay .col button { min-width: 0; padding: 12px 4px; font-size: 15px; }
+  #overlay .col button { min-width: 0; padding: 12px 2px; font-size: clamp(12px, 3.6vw, 15px); }
   #overlay .score { font-size: 40px; font-weight: 900; margin: 4px 0 8px; }
   .red { color: #ff5a5a; } .blue { color: #5aa8ff; }
   #pauseBtn { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 40px; height: 22px;
@@ -249,7 +249,7 @@ const G = { state: 'title', round: 1, timer: ROUND_TIME, msgT: 0, diff: 'medium'
   fx: [], shake: 0, log: [], result: null, sim: false };
 window.__game = { G, red, blue, input };
 
-// ---------- Referee (Pro level, decorative) ----------
+// ---------- Referee (Champion level) ----------
 // Walks a lane along the left or right ropes, following the fighters up and
 // down. To change sides it goes around via the top or bottom edge, whichever
 // is further from the fighters, so it never walks through them.
@@ -668,7 +668,7 @@ function cn(b) { return b === red ? '<span class="red">RED (you)</span>' : '<spa
 function showTitle() {
   overlay.innerHTML = `<div class="card">
     <h1>🥊 TOP-DOWN BOXING</h1>
-    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 9 at Pro level.</p>
+    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 12 at Champion level.</p>
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
     <p>At zero stamina you're gassed: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
     <div class="row">
@@ -680,7 +680,7 @@ function showTitle() {
 const LEVELS = [
   { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
   { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
-  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Pro', diff: 'pro', rounds: 9, heal: true, referee: true }] }
+  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true }] }
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
