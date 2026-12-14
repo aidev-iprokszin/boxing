@@ -333,7 +333,7 @@ function throwPunch(b, i) {
   if (b.exhausted || b.stamina <= cost + 1) { b.tired = 0.6; return false; }
   b.chain = chainCount(b, i); b.lastHand = i; b.lastThrow = G.time;
   b.stamina -= cost; p.t = 0; p.hit = false;
-  if (b.chain >= 2 && b === red && !G.sim) addFx(b.x, b.y + 40, 'same arm −' + Math.round(cost), '#ffb347', 0.75);
+  if (b.chain >= 1 && b === red && !G.sim) addFx(b.x, b.y + 40, 'POWERPUNCH!', '#ff2a2a', 0.85);
   if (!b.isAI || G.sim) sound('whoosh');
   return true;
 }
