@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1d2a">
+<title>Top-Down Boxing</title>
+<meta name="claude:search" content="A two-player-style boxing game seen from above, played against a computer opponent in a ring. Move with an on-screen arrow pad and throw left and right punches with touch buttons, managing health and stamina bars over three one-minute rounds. Cartoon boxers with big red and blue gloves, arcade fighting game for phones.">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #1b1d2a; color: #fff; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+  #game { flex: 1 1 auto; width: 100%; min-height: 0; display: block; }
+  #controls { flex: 0 0 auto; height: 190px; padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+    display: flex; justify-content: space-between; align-items: center; background: #14151f;
+    border-top: 2px solid #2a2d40; }
+  #dpad { position: relative; width: 164px; height: 164px; border-radius: 50%;
+    background: radial-gradient(circle, #2b2f45 0%, #22253a 70%); border: 3px solid #3a3f5c; touch-action: none; }
+  #dpad .arrow { position: absolute; width: 0; height: 0; border: 16px solid transparent; opacity: .55; pointer-events: none; }
+  #dpad .arrow.on { opacity: 1; }
+  #dpad .up    { left: 66px; top: 6px;  border-bottom: 24px solid #fff; border-top-width: 0; }
+  #dpad .down  { left: 66px; bottom: 6px; border-top: 24px solid #fff; border-bottom-width: 0; }
+  #dpad .left  { top: 66px; left: 6px;  border-right: 24px solid #fff; border-left-width: 0; }
+  #dpad .right { top: 66px; right: 6px; border-left: 24px solid #fff; border-right-width: 0; }
+  #dpad .knob { position: absolute; left: 57px; top: 57px; width: 44px; height: 44px; border-radius: 50%;
+    background: #454a6b; border: 3px solid #5a6088; pointer-events: none; }
+  #punches { position: relative; width: 190px; height: 164px; }
+  .pbtn { position: absolute; width: 88px; height: 88px; border-radius: 50%; touch-action: none;
+    background: radial-gradient(circle at 35% 30%, #ff6b6b, #c81e1e 70%); border: 4px solid #111;
+    box-shadow: 0 5px 0 #6d0d0d; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 26px; color: #fff; text-shadow: 0 2px 0 #000; }
+  .pbtn.on { transform: translateY(4px); box-shadow: 0 1px 0 #6d0d0d; filter: brightness(1.2); }
+  #pL { left: 0; top: 52px; }
+  #pR { right: 0; top: 10px; }
+  .pbtn small { display:block; font-size: 11px; font-weight: 600; text-align:center; }
+  #overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 190px; display: flex; align-items: center;
+    justify-content: center; pointer-events: none; }
+  #overlay .card { pointer-events: auto; background: rgba(15,16,26,.92); border: 3px solid #3a3f5c; border-radius: 18px;
+    padding: 20px 22px; width: min(88vw, 360px); text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #overlay h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: 1px; }
+  #overlay h2 { margin: 0 0 10px; font-size: 24px; }
+  #overlay p { margin: 6px 0; font-size: 14px; line-height: 1.4; color: #c9cbe0; }
+  #overlay .row { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  #overlay button { font: inherit; font-weight: 700; font-size: 17px; padding: 12px 16px; border-radius: 12px;
+    border: 3px solid #111; background: #f2c14e; color: #111; min-width: 88px; touch-action: manipulation; }
+  #overlay button.alt { background: #5a6088; color: #fff; }
+  #overlay .score { font-size: 40px; font-weight: 900; margin: 4px 0 8px; }
+  .red { color: #ff5a5a; } .blue { color: #5aa8ff; }
+  #pauseBtn { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 40px; height: 22px;
+    opacity: 0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+  <div id="controls">
+    <div id="dpad">
+      <div class="arrow up"></div><div class="arrow down"></div>
+      <div class="arrow left"></div><div class="arrow right"></div>
+      <div class="knob"></div>
+    </div>
+    <div id="punches">
+      <div class="pbtn" id="pL"><div>L<small>left hand</small></div></div>
+      <div class="pbtn" id="pR"><div>R<small>right hand</small></div></div>
+    </div>
+  </div>
+  <div id="overlay"></div>
+</div>
+<script>
+(() => {
+'use strict';
+
+// ---------- Tunables ----------
+const W = 250, H = 330;            // ring floor size (world units)
+const ROUND_TIME = 60, ROUNDS = 3;
+const SPEED = 105;
+const MIN_DIST = 52;               // body collision distance
+const HEAD_R = 16, GLOVE_R = 11, BLOCK_R = 7;
+const SHOULDER_X = 26;
+const GUARD_X = 23, GUARD_Y = 22;   // guard glove position (local)
+const PUNCH_X = 5, PUNCH_Y = 68;    // full-extension glove position (local)
+const EXT = 0.14, RET = 0.18;       // punch extend / retract time
+const COST = 6;                     // stamina to throw a punch
+const REGEN = 11;                   // stamina per second at full health
+const FX = {
+  glove: { st: 1.5, hp: 0.3 },
+  body:  { st: 3,   hp: 1 },
+  head:  { st: 3,   hp: 1,   stF: 8, hpF: 4.5 }  // + factor * closeness to nose
+};
+const DIFF = {
+  easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45 },
+  normal: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40 },
+  hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35 }
+};
+
+// ---------- Setup ----------
+const cvs = document.getElementById('game');
+const ctx = cvs.getContext('2d');
+const overlay = document.getElementById('overlay');
+let dpr = 1, view = { w: 0, h: 0, scale: 1, ox: 0, oy: 0, hud: 92 };
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const r = cvs.getBoundingClientRect();
+  view.w = r.width; view.h = r.height;
+  cvs.width = Math.round(r.width * dpr); cvs.height = Math.round(r.height * dpr);
+  const pad = 26; // room for ropes
+  const availH = view.h - view.hud - 6;
+  view.scale = Math.min((view.w - 8) / (W + pad * 2), availH / (H + pad * 2));
+  view.ox = (view.w - W * view.scale) / 2;
+  view.oy = view.hud + (availH - H * view.scale) / 2 + 3;
+}
+window.addEventListener('resize', resize);
+
+// ---------- Audio (synthesised, offline) ----------
+let actx = null;
+function audio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (actx && actx.state === 'suspended') actx.resume();
+}
+function sound(kind, strength = 1) {
+  if (!actx) return;
+  const t = actx.currentTime;
+  const len = kind === 'bell' ? 1.2 : 0.18;
+  if (kind === 'bell') {
+    for (const f of [880, 1320]) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + len);
+    }
+    return;
+  }
+  // noise burst through a lowpass = thump
+  const buf = actx.createBuffer(1, Math.floor(actx.sampleRate * len), actx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  const src = actx.createBufferSource(); src.buffer = buf;
+  const flt = actx.createBiquadFilter(); flt.type = 'lowpass';
+  flt.frequency.value = kind === 'whoosh' ? 1800 : kind === 'head' ? 900 + 600 * strength : 500;
+  const g = actx.createGain();
+  g.gain.value = kind === 'whoosh' ? 0.12 : kind === 'head' ? 0.5 + 0.5 * strength : 0.35;
+  src.connect(flt).connect(g).connect(actx.destination); src.start(t);
+}
+function buzz(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
+
+// ---------- Input ----------
+const input = { dx: 0, dy: 0, punch: [false, false] };
+const keys = {};
+const dpad = document.getElementById('dpad');
+const arrows = { up: dpad.querySelector('.up'), down: dpad.querySelector('.down'),
+                 left: dpad.querySelector('.left'), right: dpad.querySelector('.right') };
+const knob = dpad.querySelector('.knob');
+let dpadPointer = null, touchDir = { x: 0, y: 0 };
+
+function dpadUpdate(e) {
+  const r = dpad.getBoundingClientRect();
+  let x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+  const d = Math.hypot(x, y);
+  if (d < 14) { touchDir = { x: 0, y: 0 }; }
+  else {
+    // snap to 8 directions
+    const a = Math.round(Math.atan2(y, x) / (Math.PI / 4)) * (Math.PI / 4);
+    touchDir = { x: Math.round(Math.cos(a) * 1000) / 1000, y: Math.round(Math.sin(a) * 1000) / 1000 };
+  }
+  const k = Math.min(d, 50) / (d || 1);
+  knob.style.transform = `translate(${x * k}px, ${y * k}px)`;
+}
+dpad.addEventListener('pointerdown', e => { e.preventDefault(); audio(); dpadPointer = e.pointerId;
+  try { dpad.setPointerCapture(e.pointerId); } catch (_) {} dpadUpdate(e); });
+dpad.addEventListener('pointermove', e => { if (e.pointerId === dpadPointer) { e.preventDefault(); dpadUpdate(e); } });
+const dpadEnd = e => { if (e.pointerId === dpadPointer) { dpadPointer = null; touchDir = { x: 0, y: 0 }; knob.style.transform = ''; } };
+dpad.addEventListener('pointerup', dpadEnd); dpad.addEventListener('pointercancel', dpadEnd);
+dpad.addEventListener('lostpointercapture', dpadEnd);
+
+const pbtns = [document.getElementById('pL'), document.getElementById('pR')];
+const punchQueued = [false, false];
+pbtns.forEach((b, i) => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); audio(); punchQueued[i] = true; b.classList.add('on'); });
+  const up = () => b.classList.remove('on');
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+});
+window.addEventListener('keydown', e => {
+  audio();
+  if (keys[e.code]) return; keys[e.code] = true;
+  if (e.code === 'KeyZ' || e.code === 'KeyJ' || e.code === 'KeyQ') punchQueued[0] = true;
+  if (e.code === 'KeyX' || e.code === 'KeyK' || e.code === 'KeyE') punchQueued[1] = true;
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+function readInput() {
+  let x = touchDir.x, y = touchDir.y;
+  if (keys.ArrowLeft || keys.KeyA) x = -1; if (keys.ArrowRight || keys.KeyD) x = 1;
+  if (keys.ArrowUp || keys.KeyW) y = -1;   if (keys.ArrowDown || keys.KeyS) y = 1;
+  const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+  input.dx = x; input.dy = y;
+  arrows.up.classList.toggle('on', y < -0.3); arrows.down.classList.toggle('on', y > 0.3);
+  arrows.left.classList.toggle('on', x < -0.3); arrows.right.classList.toggle('on', x > 0.3);
+  input.punch = [punchQueued[0], punchQueued[1]];
+  punchQueued[0] = punchQueued[1] = false;
+}
+
+// ---------- Boxers ----------
+function makeBoxer(name, color, dark, isAI) {
+  return { name, color, dark, isAI, x: 0, y: 0, face: -1, visAngle: 0,
+    health: 100, stamina: 100, punches: [mkPunch(), mkPunch()], stun: 0, walk: 0, moving: 0,
+    points: 0, totalPoints: 0, rounds: 0, flash: 0, tired: 0,
+    ai: { t: 0, hand: 1, tx: 0, ty: 0, want: 0, cool: 0, mode: 'press', modeT: 0 } };
+}
+function mkPunch() { return { t: -1, hit: false }; }
+const red = makeBoxer('YOU', '#e23b3b', '#7a1010', false);
+const blue = makeBoxer('CPU', '#2f7de1', '#0f3b7a', true);
+const boxers = [red, blue];
+const opp = b => (b === red ? blue : red);
+
+// local (lx = toward boxer's right hand, ly = forward) -> world
+function toWorld(b, lx, ly) { return { x: b.x - b.face * lx, y: b.y + b.face * ly }; }
+const easeOut = p => 1 - (1 - p) * (1 - p);
+function punchProgress(p) {
+  if (p.t < 0) return 0;
+  if (p.t < EXT) return easeOut(p.t / EXT);
+  return Math.max(0, 1 - (p.t - EXT) / RET);
+}
+function gloveLocal(b, i, time) {
+  const s = i === 0 ? -1 : 1;
+  const p = punchProgress(b.punches[i]);
+  const bob = Math.sin(time * 6 + i * 2) * 1.5;
+  const lat = s * (GUARD_X + (PUNCH_X - GUARD_X) * easeOut(p));
+  const fwd = GUARD_Y + bob * (1 - p) + (PUNCH_Y - GUARD_Y) * p;
+  return { x: lat, y: fwd };
+}
+
+// ---------- Game state ----------
+const G = { state: 'title', round: 1, timer: ROUND_TIME, msgT: 0, diff: 'normal', time: 0,
+  fx: [], shake: 0, log: [], result: null, sim: false };
+window.__game = { G, red, blue, input };
+
+function resetPositions() {
+  red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
+  blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; }
+}
+function newMatch() {
+  for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
+  G.round = 1; G.fx = [];
+  startRound();
+}
+function startRound() {
+  resetPositions(); G.timer = ROUND_TIME; G.state = 'intro'; G.msgT = 1.6; overlay.innerHTML = '';
+  sound('bell');
+}
+
+function throwPunch(b, i) {
+  const p = b.punches[i];
+  if (p.t >= 0 || b.stun > 0) return false;
+  if (b.stamina <= COST + 1) { b.tired = 0.6; return false; }
+  b.stamina -= COST; p.t = 0; p.hit = false;
+  if (!b.isAI || G.sim) sound('whoosh');
+  return true;
+}
+
+function applyHit(att, def, kind, f, at) {
+  let st, hp;
+  if (kind === 'glove') { st = FX.glove.st; hp = FX.glove.hp; }
+  else if (kind === 'body') { st = FX.body.st; hp = FX.body.hp; }
+  else { st = FX.head.st + FX.head.stF * f; hp = FX.head.hp + FX.head.hpF * f; }
+  def.stamina -= st; def.health -= hp;
+  if (kind === 'head') {
+    att.points++; att.totalPoints++;
+    def.stun = 0.18 + 0.3 * f; def.flash = 0.25;
+    // knockback along attacker's facing
+    def.y += att.face * (5 + 10 * f);
+    G.shake = Math.max(G.shake, 3 + 6 * f);
+    addFx(at.x, at.y, f > 0.72 ? 'NOSE!' : '+1', f > 0.72 ? '#ffd400' : '#fff', 1 + f * 0.6);
+    addStar(at.x, at.y, 1 + f);
+    sound('head', f); if (def === red) buzz(40 + 60 * f);
+  } else {
+    addStar(at.x, at.y, kind === 'body' ? 0.7 : 0.45);
+    sound('thud', 0.5); if (def === red) buzz(15);
+  }
+  G.log.push({ t: G.time, att: att.name, kind, f: +f.toFixed(2) });
+}
+
+function updatePunches(b, dt) {
+  const d = opp(b);
+  for (let i = 0; i < 2; i++) {
+    const p = b.punches[i];
+    if (p.t < 0) continue;
+    p.t += dt;
+    if (p.t >= EXT + RET) { p.t = -1; continue; }
+    if (p.hit || p.t >= EXT) continue;
+    const prog = punchProgress(p);
+    if (prog < 0.25) continue;
+    const gl = gloveLocal(b, i, G.time), g = toWorld(b, gl.x, gl.y);
+    // only hits something in front of us
+    if ((d.y - b.y) * b.face <= 0) continue;
+    // 1) opponent's gloves (block)
+    let hit = null;
+    for (let j = 0; j < 2; j++) {
+      const ol = gloveLocal(d, j, G.time), o = toWorld(d, ol.x, ol.y);
+      if (Math.hypot(g.x - o.x, g.y - o.y) < GLOVE_R + BLOCK_R) { hit = { kind: 'glove', f: 0, at: o }; break; }
+    }
+    // 2) head
+    if (!hit && Math.hypot(g.x - d.x, g.y - d.y) < HEAD_R + GLOVE_R) {
+      const lat = Math.abs(g.x - d.x);
+      hit = { kind: 'head', f: Math.max(0, Math.min(1, 1 - lat / (HEAD_R + GLOVE_R))), at: g };
+    }
+    // 3) body (shoulders / torso)
+    if (!hit) {
+      for (const [lx, ly, r] of [[-SHOULDER_X, -2, 13], [SHOULDER_X, -2, 13], [0, -14, 20]]) {
+        const w = toWorld(d, lx, ly);
+        if (Math.hypot(g.x - w.x, g.y - w.y) < r + GLOVE_R) { hit = { kind: 'body', f: 0, at: g }; break; }
+      }
+    }
+    if (hit) {
+      p.hit = true; p.t = EXT; // start pulling back
+      applyHit(b, d, hit.kind, hit.f, hit.at);
+    }
+  }
+}
+
+function moveBoxer(b, mx, my, dt) {
+  const slow = (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
+  const vx = mx * SPEED * slow, vy = my * SPEED * slow;
+  b.x += vx * dt; b.y += vy * dt;
+  b.moving = Math.hypot(mx, my);
+  if (b.moving > 0.1) b.walk += dt * 11 * slow;
+  b.x = Math.max(30, Math.min(W - 30, b.x));
+  b.y = Math.max(30, Math.min(H - 30, b.y));
+}
+
+// ---------- AI ----------
+function aiThink(b, dt) {
+  const d = opp(b), cfg = DIFF[G.diff], a = b.ai;
+  a.t -= dt; a.cool -= dt; a.modeT -= dt;
+  if (a.t <= 0) {
+    a.t = cfg.react * (0.7 + Math.random() * 0.6);
+    // mode selection
+    const lowSt = b.stamina < cfg.rest, safe = b.stamina > cfg.rest + 35;
+    if (a.mode === 'press' && lowSt) { a.mode = 'retreat'; a.modeT = 1 + Math.random(); }
+    else if (a.mode === 'retreat' && safe && a.modeT <= 0) a.mode = 'press';
+    else if (a.mode === 'press' && Math.random() < 0.04) { a.mode = 'circle'; a.modeT = 0.8 + Math.random(); a.circ = Math.random() < 0.5 ? -1 : 1; }
+    else if (a.mode === 'circle' && a.modeT <= 0) a.mode = 'press';
+    if (Math.random() < 0.35) a.hand = Math.random() < 0.5 ? 0 : 1;
+    const s = a.hand === 0 ? -1 : 1;
+    // want our punching glove's end point on their nose
+    const err = (Math.random() * 2 - 1) * cfg.aim;
+    a.tx = d.x + b.face * s * (PUNCH_X + 3) + err;
+    const range = a.mode === 'retreat' ? 150 : a.mode === 'circle' ? 85 : 64 + Math.random() * 8;
+    a.ty = d.y - b.face * range;
+    if (a.mode === 'circle') a.tx = d.x + a.circ * 60;
+  }
+  let mx = a.tx - b.x, my = a.ty - b.y;
+  // keep inside ring when retreating: slide sideways instead
+  const l = Math.hypot(mx, my);
+  if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  moveBoxer(b, mx, my, dt);
+  // decide to punch
+  if (a.mode !== 'retreat' && a.cool <= 0 && b.stamina > cfg.rest - 10 && b.stun <= 0) {
+    const s = a.hand === 0 ? -1 : 1;
+    const gx = b.x - b.face * s * PUNCH_X;
+    const dist = (d.y - b.y) * b.face;
+    if (dist > 40 && dist < 90 && Math.abs(gx - d.x) < 12 + cfg.aim && Math.random() < cfg.aggr) {
+      if (throwPunch(b, a.hand)) a.cool = cfg.cool * (0.6 + Math.random() * 0.8);
+    } else if (dist > 40 && dist < 80 && Math.random() < 0.02 * cfg.aggr) {
+      if (throwPunch(b, 1 - a.hand)) a.cool = cfg.cool; // jab to keep them busy
+    }
+  }
+}
+
+// ---------- Update ----------
+function update(dt) {
+  G.time += dt;
+  for (const b of boxers) {
+    b.flash = Math.max(0, b.flash - dt); b.tired = Math.max(0, b.tired - dt);
+    const target = b.face === -1 ? 0 : Math.PI;
+    let da = target - b.visAngle; b.visAngle += da * Math.min(1, dt * 14);
+  }
+  G.shake = Math.max(0, G.shake - dt * 25);
+  G.fx = G.fx.filter(f => (f.t += dt) < f.life);
+
+  if (G.state === 'intro') {
+    G.msgT -= dt; if (G.msgT <= 0) G.state = 'fight';
+    return;
+  }
+  if (G.state === 'roundEnd') {
+    G.msgT -= dt; if (G.msgT <= 0 && G.sim) nextAfterRound();
+    return;
+  }
+  if (G.state !== 'fight') return;
+
+  G.timer -= dt;
+  // human (or AI in sim mode)
+  if (G.sim) aiThink(red, dt);
+  else {
+    moveBoxer(red, input.dx, input.dy, dt);
+    if (input.punch[0]) throwPunch(red, 0);
+    if (input.punch[1]) throwPunch(red, 1);
+  }
+  aiThink(blue, dt);
+
+  for (const b of boxers) b.stun = Math.max(0, b.stun - dt);
+  updatePunches(red, dt); updatePunches(blue, dt);
+
+  // body collision
+  const dx = blue.x - red.x, dy = blue.y - red.y, dd = Math.hypot(dx, dy) || 0.01;
+  if (dd < MIN_DIST) {
+    const push = (MIN_DIST - dd) / 2, nx = dx / dd, ny = dy / dd;
+    red.x -= nx * push; red.y -= ny * push; blue.x += nx * push; blue.y += ny * push;
+    for (const b of boxers) { b.x = Math.max(30, Math.min(W - 30, b.x)); b.y = Math.max(30, Math.min(H - 30, b.y)); }
+  }
+  // passed each other -> both flip to face again
+  if ((red.face === -1 && red.y < blue.y - 2) || (red.face === 1 && red.y > blue.y + 2)) {
+    red.face *= -1; blue.face *= -1;
+    for (const b of boxers) b.punches = [mkPunch(), mkPunch()];
+  }
+
+  // stamina regen: faster with more health
+  for (const b of boxers) {
+    if (b.stamina > 0) b.stamina = Math.min(100, b.stamina + REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * dt);
+  }
+
+  // end conditions
+  const ko = boxers.find(b => b.health <= 0);
+  if (ko) return endRound('ko', opp(ko), ko);
+  const gassed = boxers.find(b => b.stamina <= 0);
+  if (gassed) return endRound('stamina', opp(gassed), gassed);
+  if (G.timer <= 0) {
+    G.timer = 0;
+    const w = red.points > blue.points ? red : blue.points > red.points ? blue : null;
+    return endRound('time', w, w ? opp(w) : null);
+  }
+}
+
+function endRound(how, winner, loser) {
+  G.state = 'roundEnd'; G.msgT = 2.2; sound('bell');
+  if (winner) winner.rounds++;
+  G.result = { how, winner, loser, round: G.round };
+  const matchOver = how === 'ko' || G.round >= ROUNDS;
+  G.result.matchOver = matchOver;
+  G.rlog = G.rlog || []; G.rlog.push(how + '@' + Math.round(ROUND_TIME - G.timer) + 's');
+  if (!G.sim) showRoundCard();
+}
+
+function nextAfterRound() {
+  if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) showMatchCard(); return; }
+  G.round++; startRound();
+}
+
+// ---------- Overlay cards ----------
+function cn(b) { return b === red ? '<span class="red">RED (you)</span>' : '<span class="blue">BLUE (CPU)</span>'; }
+function showTitle() {
+  overlay.innerHTML = `<div class="card">
+    <h1>🥊 TOP-DOWN BOXING</h1>
+    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 3 rounds × 1 minute.</p>
+    <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
+    <p>Run out of stamina from a hit and you lose the round. Health never comes back: at zero it's a KO.</p>
+    <div class="row">
+      <button data-d="easy" class="alt">Easy</button><button data-d="normal">Normal</button><button data-d="hard" class="alt">Hard</button>
+    </div></div>`;
+  overlay.querySelectorAll('button').forEach(btn => btn.onclick = () => { audio(); G.diff = btn.dataset.d; newMatch(); });
+}
+function showRoundCard() {
+  const r = G.result;
+  let head;
+  if (r.how === 'ko') head = `KNOCKOUT! ${cn(r.winner)} wins`;
+  else if (r.how === 'stamina') head = `${cn(r.loser)} is out of stamina`;
+  else head = r.winner ? `${cn(r.winner)} takes round ${r.round}` : `Round ${r.round} is a draw`;
+  overlay.innerHTML = `<div class="card"><h2>${head}</h2>
+    <div class="score"><span class="red">${red.points}</span> : <span class="blue">${blue.points}</span></div>
+    <p>Rounds won: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span></p>
+    <p>Health carries over. Stamina refills for the next round.</p>
+    <div class="row"><button id="nextBtn">${r.matchOver ? 'See result' : 'Next round'}</button></div></div>`;
+  document.getElementById('nextBtn').onclick = () => { audio(); nextAfterRound(); };
+}
+function showMatchCard() {
+  const r = G.result;
+  let w = null;
+  if (r.how === 'ko') w = r.winner;
+  else if (red.rounds !== blue.rounds) w = red.rounds > blue.rounds ? red : blue;
+  else if (red.totalPoints !== blue.totalPoints) w = red.totalPoints > blue.totalPoints ? red : blue;
+  const title = w === red ? '🏆 YOU WIN!' : w === blue ? 'CPU wins' : 'Draw!';
+  overlay.innerHTML = `<div class="card"><h1>${title}</h1>
+    <p>${r.how === 'ko' ? 'By knockout in round ' + r.round : 'On points after ' + ROUNDS + ' rounds'}</p>
+    <p>Rounds: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span> &nbsp; Face hits: <span class="red">${red.totalPoints}</span> – <span class="blue">${blue.totalPoints}</span></p>
+    <div class="row"><button id="again">Rematch</button><button id="menu" class="alt">Menu</button></div></div>`;
+  document.getElementById('again').onclick = () => { audio(); newMatch(); };
+  document.getElementById('menu').onclick = () => { G.state = 'title'; resetPositions(); showTitle(); };
+}
+
+// ---------- Effects ----------
+function addFx(x, y, text, color, size) { G.fx.push({ type: 'text', x, y, text, color, size, t: 0, life: 0.9 }); }
+function addStar(x, y, size) { G.fx.push({ type: 'star', x, y, size, t: 0, life: 0.22 }); }
+
+// ---------- Drawing ----------
+const OUT = '#111';
+function circle(x, y, r, fill, lw = 3) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  ctx.lineWidth = lw; ctx.strokeStyle = OUT; ctx.stroke();
+}
+function drawRing() {
+  const pad = 22;
+  // apron
+  ctx.fillStyle = '#2a2d40'; roundRect(-pad - 6, -pad - 6, W + pad * 2 + 12, H + pad * 2 + 12, 10); ctx.fill();
+  // canvas floor
+  ctx.fillStyle = '#d9dde6'; ctx.fillRect(-pad, -pad, W + pad * 2, H + pad * 2);
+  ctx.fillStyle = '#cfd4df';
+  for (let i = 0; i < 8; i++) ctx.fillRect(-pad, -pad + i * (H + pad * 2) / 8, W + pad * 2, (H + pad * 2) / 16);
+  // centre logo
+  ctx.globalAlpha = 0.18; ctx.lineWidth = 3; ctx.strokeStyle = '#555';
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 40, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-pad, H / 2); ctx.lineTo(W + pad, H / 2); ctx.stroke();
+  ctx.globalAlpha = 1;
+  // ropes
+  const cols = ['#e23b3b', '#f4f4f4', '#2f7de1'];
+  for (let k = 0; k < 3; k++) {
+    const o = pad - 4 - k * 5;
+    ctx.strokeStyle = cols[k]; ctx.lineWidth = 3;
+    ctx.strokeRect(-o, -o, W + o * 2, H + o * 2);
+  }
+  // corner posts
+  const posts = [[-pad + 2, -pad + 2, '#2f7de1'], [W + pad - 2, -pad + 2, '#f4f4f4'],
+                 [-pad + 2, H + pad - 2, '#f4f4f4'], [W + pad - 2, H + pad - 2, '#e23b3b']];
+  for (const [x, y, c] of posts) circle(x, y, 8, c, 2.5);
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+const SKIN = '#f1c9a5', SKIN_D = '#d9a57c';
+function drawBoxer(b) {
+  ctx.save();
+  ctx.translate(b.x, b.y); ctx.rotate(b.visAngle);
+  // local drawing: forward = -y, right hand = +x
+  const sw = Math.sin(b.walk) * 7 * Math.min(1, b.moving);
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(3, 4, 40, 30, 0, 0, Math.PI * 2); ctx.fill();
+  // feet / legs (decoration)
+  ctx.fillStyle = '#222';
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(s * 13, 22 + s * sw, 7, 11, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = OUT; ctx.stroke();
+  }
+  // trunks (belly / waist seen from above, behind)
+  ctx.beginPath(); ctx.ellipse(0, 14, 22, 12, 0, 0, Math.PI * 2);
+  ctx.fillStyle = b.color; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = OUT; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.fillRect(-20, 9, 40, 3);
+  // torso / shoulders
+  ctx.beginPath(); ctx.ellipse(0, 3, 33, 15, 0, 0, Math.PI * 2);
+  ctx.fillStyle = SKIN; ctx.fill(); ctx.stroke();
+  // arms + gloves
+  for (let i = 0; i < 2; i++) {
+    const s = i === 0 ? -1 : 1;
+    const gl = gloveLocal(b, i, G.time);
+    const gx = gl.x, gy = -gl.y;
+    const shx = s * SHOULDER_X, shy = 0;
+    const p = punchProgress(b.punches[i]);
+    const ex = s * (SHOULDER_X + 10 - 14 * p), ey = -10 - 14 * p; // elbow bent outward
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = OUT; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(shx, shy); ctx.quadraticCurveTo(ex, ey, gx, gy); ctx.stroke();
+    ctx.strokeStyle = SKIN; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(shx, shy); ctx.quadraticCurveTo(ex, ey, gx, gy); ctx.stroke();
+    // glove
+    circle(gx, gy, GLOVE_R + 1, b.color, 3);
+    ctx.fillStyle = b.dark; ctx.beginPath(); ctx.ellipse(gx - s * 6, gy + 3, 4, 6, 0, 0, Math.PI * 2); ctx.fill(); // thumb
+    ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.arc(gx - 3, gy - 4, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillRect(gx - 7, gy + 7, 14, 3); // cuff
+  }
+  // head: ears, head, hair, nose
+  circle(-HEAD_R + 1, 0, 5, SKIN_D, 2.5); circle(HEAD_R - 1, 0, 5, SKIN_D, 2.5);
+  circle(0, 0, HEAD_R, b.flash > 0 ? '#fff' : SKIN, 3);
+  ctx.fillStyle = '#3a2a1e'; ctx.beginPath(); ctx.arc(0, 3, HEAD_R - 3, Math.PI * 0.05, Math.PI * 0.95, true); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 2, HEAD_R - 3, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#5a4030'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-4, -6); ctx.lineTo(-2, 8); ctx.moveTo(4, -6); ctx.lineTo(2, 8); ctx.stroke(); // hair strands
+  circle(0, -HEAD_R + 1, 4, SKIN_D, 2.5); // nose
+  // stun stars
+  if (b.stun > 0) {
+    ctx.fillStyle = '#ffd400';
+    for (let k = 0; k < 3; k++) {
+      const a = G.time * 8 + k * 2.1;
+      ctx.beginPath(); ctx.arc(Math.cos(a) * 20, Math.sin(a) * 12, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+  if (b.tired > 0) { // "too tired" puff
+    ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('tired!', b.x, b.y + 46);
+    ctx.fillText('tired!', b.x, b.y + 46);
+  }
+}
+function drawFx() {
+  for (const f of G.fx) {
+    const k = f.t / f.life;
+    if (f.type === 'star') {
+      ctx.save(); ctx.translate(f.x, f.y); ctx.globalAlpha = 1 - k;
+      const r = (10 + 16 * k) * f.size;
+      ctx.fillStyle = '#ffe14d'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    } else {
+      ctx.save(); ctx.globalAlpha = 1 - k * k;
+      ctx.font = `900 ${Math.round(16 * f.size)}px system-ui`; ctx.textAlign = 'center';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#000';
+      ctx.strokeText(f.text, f.x, f.y - 20 - 30 * k); ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y - 20 - 30 * k);
+      ctx.restore();
+    }
+  }
+}
+function bar(x, y, w, h, v, col, label, alignRight) {
+  ctx.fillStyle = '#0c0d14'; roundRect(x, y, w, h, h / 2); ctx.fill();
+  const fw = Math.max(0, Math.min(1, v / 100)) * (w - 4);
+  if (fw > 0) { ctx.fillStyle = col; roundRect(alignRight ? x + w - 2 - fw : x + 2, y + 2, fw, h - 4, (h - 4) / 2); ctx.fill(); }
+  ctx.font = '700 10px system-ui'; ctx.fillStyle = '#fff'; ctx.textAlign = alignRight ? 'right' : 'left';
+  ctx.fillText(label, alignRight ? x + w - 6 : x + 6, y + h - 4);
+}
+function drawHud() {
+  const w = view.w, h = view.hud;
+  ctx.fillStyle = '#14151f'; ctx.fillRect(0, 0, w, h);
+  const bw = Math.min(150, (w - 110) / 2);
+  const sides = [[red, 10, false], [blue, w - 10 - bw, true]];
+  for (const [b, x, right] of sides) {
+    ctx.font = '800 14px system-ui'; ctx.textAlign = right ? 'right' : 'left';
+    ctx.fillStyle = b.color; ctx.fillText(b === red ? 'RED · YOU' : 'BLUE · CPU', right ? x + bw : x, 18);
+    // round wins dots
+    for (let i = 0; i < ROUNDS; i++) {
+      const cx = right ? x + bw - 8 - 98 - i * 14 : x + 98 + i * 14;
+      ctx.beginPath(); ctx.arc(cx, 13, 5, 0, Math.PI * 2);
+      ctx.fillStyle = i < b.rounds ? '#ffd400' : '#333849'; ctx.fill();
+    }
+    const hc = b.health > 50 ? '#3ccf6e' : b.health > 25 ? '#f2a93b' : '#e8473b';
+    bar(x, 26, bw, 16, b.health, hc, 'HEALTH ' + Math.max(0, Math.ceil(b.health)), right);
+    bar(x, 46, bw, 16, b.stamina, '#f2d23b', 'STAMINA ' + Math.max(0, Math.ceil(b.stamina)), right);
+    ctx.fillStyle = '#1a1a1a';
+    // points
+    ctx.font = '900 20px system-ui'; ctx.textAlign = right ? 'right' : 'left';
+    ctx.fillStyle = '#fff'; ctx.fillText(b.points + (b.points === 1 ? ' pt' : ' pts'), right ? x + bw : x, 86);
+  }
+  // centre: round + timer
+  ctx.textAlign = 'center';
+  ctx.font = '700 12px system-ui'; ctx.fillStyle = '#9aa0c0'; ctx.fillText('ROUND ' + G.round + '/' + ROUNDS, w / 2, 18);
+  const t = Math.ceil(G.timer);
+  ctx.font = '900 30px system-ui'; ctx.fillStyle = t <= 10 && G.state === 'fight' ? '#ff6060' : '#fff';
+  ctx.fillText(Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), w / 2, 50);
+  ctx.font = '900 22px system-ui';
+  ctx.fillStyle = red.color; ctx.fillText(red.points, w / 2 - 22, 82);
+  ctx.fillStyle = '#9aa0c0'; ctx.fillText(':', w / 2, 82);
+  ctx.fillStyle = blue.color; ctx.fillText(blue.points, w / 2 + 22, 82);
+}
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#1b1d2a'; ctx.fillRect(0, 0, view.w, view.h);
+  ctx.save();
+  const sx = (Math.random() - 0.5) * G.shake, sy = (Math.random() - 0.5) * G.shake;
+  ctx.translate(view.ox + sx, view.oy + sy); ctx.scale(view.scale, view.scale);
+  drawRing();
+  // draw the one further up first
+  const order = red.y < blue.y ? [red, blue] : [blue, red];
+  for (const b of order) drawBoxer(b);
+  drawFx();
+  if (G.state === 'intro') {
+    ctx.textAlign = 'center'; ctx.font = '900 40px system-ui'; ctx.lineWidth = 6; ctx.strokeStyle = '#000';
+    const txt = G.msgT > 0.6 ? 'ROUND ' + G.round : 'FIGHT!';
+    ctx.strokeText(txt, W / 2, H / 2 + 14); ctx.fillStyle = '#ffd400'; ctx.fillText(txt, W / 2, H / 2 + 14);
+  }
+  ctx.restore();
+  drawHud();
+}
+
+// ---------- Loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  readInput();
+  if (!G.sim) update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+// headless simulation helper for testing balance: AI vs AI
+window.__sim = (diff = 'normal', seconds = 200) => {
+  G.sim = true; G.diff = diff; red.isAI = true; newMatch();
+  const step = 1 / 60;
+  for (let i = 0; i < seconds * 60 && G.state !== 'matchEnd'; i++) update(step);
+  const out = { state: G.state, round: G.round, red: { hp: red.health, rounds: red.rounds, pts: red.totalPoints },
+    blue: { hp: blue.health, rounds: blue.rounds, pts: blue.totalPoints }, how: G.result && G.result.how,
+    rl: (G.rlog||[]).splice(0), hits: G.log.reduce((m, h) => (m[h.kind] = (m[h.kind] || 0) + 1, m), {}) };
+  G.sim = false; red.isAI = false; G.log = [];
+  G.state = 'title'; resetPositions(); showTitle();
+  return out;
+};
+
+resize(); resetPositions(); showTitle();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
