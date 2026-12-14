@@ -99,7 +99,7 @@ const DIFF = {
   easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45 },
   medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40 },
   hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35 },
-  pro:    { react: 0.12, aim: 2,  aggr: 0.9,  cool: 0.35, rest: 45, tactical: true }
+  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, tactical: true }
 };
 
 // ---------- Setup ----------
@@ -464,10 +464,10 @@ function aiTactical(b, d, cfg, dt) {
     a.t = cfg.react * (0.8 + Math.random() * 0.4);
     const lead = b.points - d.points, late = G.timer < 15;
     if (b.stamina < cfg.rest) { a.mode = 'recover'; }
-    else if (a.mode === 'recover' && b.stamina < 80) { /* keep recovering */ }
-    else if (d.stamina < 30 || d.health < 15 || (late && lead < 0)) a.mode = 'kill';
+    else if (a.mode === 'recover' && b.stamina < 55) { /* keep recovering */ }
+    else if (d.stamina < 40 || d.health < 30 || (late && lead < 0)) a.mode = 'kill';
     else if (late && lead > 0) a.mode = 'guard';
-    else if (a.mode !== 'probe' && Math.random() < 0.12) { a.mode = 'probe'; a.modeT = 1.2; }
+    else if (a.mode !== 'probe' && Math.random() < 0.35) { a.mode = 'probe'; a.modeT = 2; }
     else if (a.mode === 'probe' && a.modeT <= 0) a.mode = 'counter';
     else if (!['counter', 'probe'].includes(a.mode)) a.mode = 'counter';
     // pick the hand that needs the smaller step to line up with their nose
@@ -477,7 +477,7 @@ function aiTactical(b, d, cfg, dt) {
     a.hand = score(0) < score(1) ? 0 : 1;
     const err = (Math.random() * 2 - 1) * cfg.aim;
     a.tx = need(a.hand) + err;
-    const range = { recover: 150, guard: 110, counter: 100, probe: 66, kill: 64 }[a.mode];
+    const range = { recover: 105, guard: 90, counter: 80, probe: 66, kill: 64 }[a.mode];
     a.ty = d.y - b.face * range;
     // step in right after they throw: their glove is out, our window is open
     if (theyOpen >= 0 && a.mode !== 'recover' && dist < 120) a.ty = d.y - b.face * 64;
@@ -493,8 +493,8 @@ function aiTactical(b, d, cfg, dt) {
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
   moveBoxer(b, mx, my, dt);
   // punch only clean shots at the nose, and only with stamina to spare
-  if (a.mode === 'recover' || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
-  const reserve = a.mode === 'kill' ? 15 : 35;
+  if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
+  const reserve = a.mode === 'kill' ? 12 : 22;
   if (b.stamina < reserve) return;
   const off = Math.abs(handX(a.hand) - d.x);
   const counter = theyOpen >= 0;
