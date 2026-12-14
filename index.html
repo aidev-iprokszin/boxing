@@ -48,7 +48,6 @@
   #overlay button.alt { background: #5a6088; color: #fff; }
   #overlay .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
   #overlay .col { display: flex; flex-direction: column; gap: 8px; background: #22253a; border-radius: 12px; padding: 10px 6px; }
-  #overlay .col h3 { margin: 0 0 2px; font-size: 15px; color: #9aa0c0; font-weight: 700; }
   #overlay .col button { min-width: 0; padding: 12px 4px; font-size: 15px; }
   #overlay .score { font-size: 40px; font-weight: 900; margin: 4px 0 8px; }
   .red { color: #ff5a5a; } .blue { color: #5aa8ff; }
@@ -477,7 +476,7 @@ const LEVELS = [
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
-    <div class="cols">${LEVELS.map((c, ci) => `<div class="col"><h3>${c.col}</h3>
+    <div class="cols">${LEVELS.map((c, ci) => `<div class="col" aria-label="${c.col}">
       ${c.levels.map((l, li) => `<button data-c="${ci}" data-l="${li}">${l.name}</button>`).join('')}
     </div>`).join('')}</div>
     <div class="row"><button id="backBtn" class="alt">Back</button></div></div>`;
