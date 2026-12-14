@@ -46,6 +46,10 @@
   #overlay button { font: inherit; font-weight: 700; font-size: 17px; padding: 12px 16px; border-radius: 12px;
     border: 3px solid #111; background: #f2c14e; color: #111; min-width: 88px; touch-action: manipulation; }
   #overlay button.alt { background: #5a6088; color: #fff; }
+  #overlay .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+  #overlay .col { display: flex; flex-direction: column; gap: 8px; background: #22253a; border-radius: 12px; padding: 10px 6px; }
+  #overlay .col h3 { margin: 0 0 2px; font-size: 15px; color: #9aa0c0; font-weight: 700; }
+  #overlay .col button { min-width: 0; padding: 12px 4px; font-size: 15px; }
   #overlay .score { font-size: 40px; font-weight: 900; margin: 4px 0 8px; }
   .red { color: #ff5a5a; } .blue { color: #5aa8ff; }
   #pauseBtn { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 40px; height: 22px;
@@ -91,7 +95,7 @@ const FX = {
 };
 const DIFF = {
   easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45 },
-  normal: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40 },
+  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40 },
   hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35 }
 };
 
@@ -236,7 +240,7 @@ function gloveLocal(b, i, time) {
 }
 
 // ---------- Game state ----------
-const G = { state: 'title', round: 1, timer: ROUND_TIME, msgT: 0, diff: 'normal', time: 0,
+const G = { state: 'title', round: 1, timer: ROUND_TIME, msgT: 0, diff: 'medium', level: null, time: 0,
   fx: [], shake: 0, log: [], result: null, sim: false };
 window.__game = { G, red, blue, input };
 
@@ -461,9 +465,27 @@ function showTitle() {
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
     <p>Run out of stamina from a hit and you lose the round. Health never comes back: at zero it's a KO.</p>
     <div class="row">
-      <button data-d="easy" class="alt">Easy</button><button data-d="normal">Normal</button><button data-d="hard" class="alt">Hard</button>
+      <button id="chooseBtn">Choose your Fight</button>
     </div></div>`;
-  overlay.querySelectorAll('button').forEach(btn => btn.onclick = () => { audio(); G.diff = btn.dataset.d; newMatch(); });
+  document.getElementById('chooseBtn').onclick = () => { audio(); showLevels(); };
+}
+// Levels, grouped in three columns by difficulty. Add new fights to a column's list.
+const LEVELS = [
+  { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
+  { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
+  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }] }
+];
+function showLevels() {
+  overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
+    <div class="cols">${LEVELS.map((c, ci) => `<div class="col"><h3>${c.col}</h3>
+      ${c.levels.map((l, li) => `<button data-c="${ci}" data-l="${li}">${l.name}</button>`).join('')}
+    </div>`).join('')}</div>
+    <div class="row"><button id="backBtn" class="alt">Back</button></div></div>`;
+  overlay.querySelectorAll('.col button').forEach(btn => btn.onclick = () => {
+    audio(); const l = LEVELS[btn.dataset.c].levels[btn.dataset.l];
+    G.level = l; G.diff = l.diff; newMatch();
+  });
+  document.getElementById('backBtn').onclick = showTitle;
 }
 function showRoundCard() {
   const r = G.result;
@@ -488,9 +510,9 @@ function showMatchCard() {
   overlay.innerHTML = `<div class="card"><h1>${title}</h1>
     <p>${r.how === 'ko' ? 'By knockout in round ' + r.round : 'On points after ' + ROUNDS + ' rounds'}</p>
     <p>Rounds: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span> &nbsp; Face hits: <span class="red">${red.totalPoints}</span> – <span class="blue">${blue.totalPoints}</span></p>
-    <div class="row"><button id="again">Rematch</button><button id="menu" class="alt">Menu</button></div></div>`;
+    <div class="row"><button id="again">Rematch</button><button id="menu" class="alt">Choose fight</button></div></div>`;
   document.getElementById('again').onclick = () => { audio(); newMatch(); };
-  document.getElementById('menu').onclick = () => { G.state = 'title'; resetPositions(); showTitle(); };
+  document.getElementById('menu').onclick = () => { G.state = 'title'; resetPositions(); showLevels(); };
 }
 
 // ---------- Effects ----------
@@ -686,7 +708,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // headless simulation helper for testing balance: AI vs AI
-window.__sim = (diff = 'normal', seconds = 200) => {
+window.__sim = (diff = 'medium', seconds = 200) => {
   G.sim = true; G.diff = diff; red.isAI = true; newMatch();
   const step = 1 / 60;
   for (let i = 0; i < seconds * 60 && G.state !== 'matchEnd'; i++) update(step);
