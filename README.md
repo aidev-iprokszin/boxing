@@ -1,3 +1,12 @@
 # Boxing
 
-A 2D top-down boxing game.
+A 2D top-down boxing game in a single offline HTML file (`index.html`). Open it in a phone browser held upright.
+
+- **Red** is you, **blue** is the computer. 3 rounds × 1 minute.
+- Touch: arrow pad on the left, **L** / **R** punch buttons on the right. Keyboard: arrows/WASD to move, Z/X (or J/K) to punch.
+- Every punch costs stamina. Hits on gloves or body do little; head hits do a lot, more the closer they land to the nose. Each face hit = 1 point.
+- Stamina regenerates (faster at high health); health never does. Stamina to 0 from a hit loses the round, health to 0 is a KO.
+- Boxers can't turn; if they pass each other, both flip to face each other again.
+- Health carries over between rounds; stamina refills. A round on time goes to whoever scored more face hits.
+
+Balance numbers are at the top of the script (`FX`, `COST`, `REGEN`, `DIFF`). `window.__sim('normal')` in the console runs a quick AI-vs-AI match for tuning.
