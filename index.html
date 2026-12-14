@@ -87,7 +87,7 @@ const GUARD_X = 23, GUARD_Y = 22;   // guard glove position (local)
 const PUNCH_X = 5, PUNCH_Y = 68;    // full-extension glove position (local)
 const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
-const EXHAUST_END = 25;             // stamina a gassed boxer must recover to before punching again
+const SHOCK_END = 25;             // stamina a shocked boxer must recover to before punching again
 const PUSH_COST = 22;               // stamina per second while pushing the opponent away
 const CHAIN_WINDOW = 0.5;           // same arm again within this many seconds of the last throw = chained (a punch takes 0.32 s)
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
@@ -349,7 +349,7 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.exhausted = false; b.trapHits = []; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.trapHits = []; }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -370,7 +370,7 @@ function throwPunch(b, i) {
   const p = b.punches[i];
   if (p.t >= 0 || b.stun > 0) return false;
   const cost = punchCost(b, i);
-  if (b.exhausted || b.stamina <= cost + 1) { b.tired = 0.6; return false; }
+  if (b.shocked || b.stamina <= cost + 1) { b.tired = 0.6; return false; }
   b.chain = chainCount(b, i); b.lastHand = i; b.lastThrow = G.time;
   b.stamina -= cost; p.t = 0; p.hit = false;
   if (!b.isAI || G.sim) sound('whoosh');
@@ -383,9 +383,9 @@ function applyHit(att, def, kind, f, at) {
   else if (kind === 'body') { st = FX.body.st; hp = FX.body.hp; }
   else { st = FX.head.st + FX.head.stF * f; hp = FX.head.hp + FX.head.hpF * f; }
   // Out of stamina: the stamina part of a hit goes straight to health
-  const toStamina = def.exhausted ? 0 : Math.min(st, Math.max(0, def.stamina));
+  const toStamina = def.shocked ? 0 : Math.min(st, Math.max(0, def.stamina));
   def.stamina -= toStamina; def.health -= hp + (st - toStamina);
-  if (def.stamina <= 0 && !def.exhausted) { def.stamina = 0; def.exhausted = true; addFx(def.x, def.y + 50, 'GASSED!', '#ff6b4a', 1.1); }
+  if (def.stamina <= 0 && !def.shocked) { def.stamina = 0; def.shocked = true; addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1); }
   if (kind === 'head') {
     att.points++; att.totalPoints++;
     def.stun = 0.18 + 0.3 * f; def.flash = 0.25;
@@ -606,7 +606,7 @@ function update(dt) {
     // The boxer being pushed pays nothing unless they are pushing back too.
     const over = MIN_DIST - dd, nx = dx / dd, ny = dy / dd;
     const into = b => (b.vx || 0) * (b === red ? nx : -nx) + (b.vy || 0) * (b === red ? ny : -ny);
-    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10 && !b.exhausted;
+    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10 && !b.shocked;
     const rp = pushing(red), bp = pushing(blue);
     let rShare = 0.5;                       // part of the overlap red gives back
     if (rp && !bp) rShare = 0; else if (bp && !rp) rShare = 1;
@@ -630,10 +630,10 @@ function update(dt) {
 
   // stamina regen: faster with more health
   for (const b of boxers) {
-    // exhausted boxers recover at half speed and stay exhausted until back to EXHAUST_END
-    const rate = REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.exhausted ? 0.5 : 1);
+    // shocked boxers recover at half speed and stay shocked until back to SHOCK_END
+    const rate = REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.shocked ? 0.5 : 1);
     b.stamina = Math.min(100, b.stamina + rate * dt);
-    if (b.exhausted && b.stamina >= EXHAUST_END) b.exhausted = false;
+    if (b.shocked && b.stamina >= SHOCK_END) b.shocked = false;
   }
 
   // end conditions
@@ -670,7 +670,7 @@ function showTitle() {
     <h1>🥊 TOP-DOWN BOXING</h1>
     <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 12 at Champion level.</p>
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
-    <p>At zero stamina you're gassed: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
+    <p>At zero stamina you're shocked: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
     <div class="row">
       <button id="chooseBtn">Choose your Fight</button>
     </div></div>`;
@@ -875,7 +875,7 @@ function drawHud() {
     }
     const hc = b.health > 50 ? '#3ccf6e' : b.health > 25 ? '#f2a93b' : '#e8473b';
     bar(x, 26, bw, 16, b.health, hc, 'HEALTH ' + Math.max(0, Math.ceil(b.health)), right);
-    bar(x, 46, bw, 16, b.stamina, b.exhausted ? '#ff6b4a' : '#f2d23b', (b.exhausted ? 'GASSED ' : 'STAMINA ') + Math.max(0, Math.ceil(b.stamina)), right);
+    bar(x, 46, bw, 16, b.stamina, b.shocked ? '#ff6b4a' : '#f2d23b', (b.shocked ? 'SHOCKED ' : 'STAMINA ') + Math.max(0, Math.ceil(b.stamina)), right);
     ctx.fillStyle = '#1a1a1a';
     // points
     ctx.font = '900 20px system-ui'; ctx.textAlign = right ? 'right' : 'left';
