@@ -77,7 +77,8 @@
 
 // ---------- Tunables ----------
 const W = 250, H = 330;            // ring floor size (world units)
-const ROUND_TIME = 60, ROUNDS = 3;
+const ROUND_TIME = 60;
+const rounds = () => (G.level && G.level.rounds) || 3;
 const SPEED = 105;
 const MIN_DIST = 52;               // body collision distance
 const HEAD_R = 16, GLOVE_R = 11, BLOCK_R = 7;
@@ -444,7 +445,7 @@ function endRound(how, winner, loser) {
   G.state = 'roundEnd'; G.msgT = 2.2; sound('bell');
   if (winner) winner.rounds++;
   G.result = { how, winner, loser, round: G.round };
-  const matchOver = how === 'ko' || G.round >= ROUNDS;
+  const matchOver = how === 'ko' || G.round >= rounds();
   G.result.matchOver = matchOver;
   G.rlog = G.rlog || []; G.rlog.push(how + '@' + Math.round(ROUND_TIME - G.timer) + 's');
   if (!G.sim) showRoundCard();
@@ -460,7 +461,7 @@ function cn(b) { return b === red ? '<span class="red">RED (you)</span>' : '<spa
 function showTitle() {
   overlay.innerHTML = `<div class="card">
     <h1>🥊 TOP-DOWN BOXING</h1>
-    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 3 rounds × 1 minute.</p>
+    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 9 at Pro level.</p>
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
     <p>Run out of stamina from a hit and you lose the round. Health never comes back: at zero it's a KO.</p>
     <div class="row">
@@ -472,7 +473,7 @@ function showTitle() {
 const LEVELS = [
   { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
   { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
-  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }] }
+  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Pro', diff: 'hard', rounds: 9 }] }
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
@@ -507,7 +508,7 @@ function showMatchCard() {
   else if (red.totalPoints !== blue.totalPoints) w = red.totalPoints > blue.totalPoints ? red : blue;
   const title = w === red ? '🏆 YOU WIN!' : w === blue ? 'CPU wins' : 'Draw!';
   overlay.innerHTML = `<div class="card"><h1>${title}</h1>
-    <p>${r.how === 'ko' ? 'By knockout in round ' + r.round : 'On points after ' + ROUNDS + ' rounds'}</p>
+    <p>${r.how === 'ko' ? 'By knockout in round ' + r.round : 'On points after ' + rounds() + ' rounds'}</p>
     <p>Rounds: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span> &nbsp; Face hits: <span class="red">${red.totalPoints}</span> – <span class="blue">${blue.totalPoints}</span></p>
     <div class="row"><button id="again">Rematch</button><button id="menu" class="alt">Choose fight</button></div></div>`;
   document.getElementById('again').onclick = () => { audio(); newMatch(); };
@@ -653,7 +654,10 @@ function drawHud() {
     ctx.font = '800 14px system-ui'; ctx.textAlign = right ? 'right' : 'left';
     ctx.fillStyle = b.color; ctx.fillText(b === red ? 'RED · YOU' : 'BLUE · CPU', right ? x + bw : x, 18);
     // round wins dots
-    for (let i = 0; i < ROUNDS; i++) {
+    if (rounds() > 3) {
+      ctx.font = '800 12px system-ui'; ctx.fillStyle = '#ffd400';
+      ctx.fillText('★ ' + b.rounds, right ? x + bw - 100 : x + 100, 18);
+    } else for (let i = 0; i < rounds(); i++) {
       const cx = right ? x + bw - 8 - 98 - i * 14 : x + 98 + i * 14;
       ctx.beginPath(); ctx.arc(cx, 13, 5, 0, Math.PI * 2);
       ctx.fillStyle = i < b.rounds ? '#ffd400' : '#333849'; ctx.fill();
@@ -668,7 +672,7 @@ function drawHud() {
   }
   // centre: round + timer
   ctx.textAlign = 'center';
-  ctx.font = '700 12px system-ui'; ctx.fillStyle = '#9aa0c0'; ctx.fillText('ROUND ' + G.round + '/' + ROUNDS, w / 2, 18);
+  ctx.font = '700 12px system-ui'; ctx.fillStyle = '#9aa0c0'; ctx.fillText('ROUND ' + G.round + '/' + rounds(), w / 2, 18);
   const t = Math.ceil(G.timer);
   ctx.font = '900 30px system-ui'; ctx.fillStyle = t <= 10 && G.state === 'fight' ? '#ff6060' : '#fff';
   ctx.fillText(Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), w / 2, 50);

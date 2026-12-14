@@ -2,7 +2,7 @@
 
 A 2D top-down boxing game in a single offline HTML file (`index.html`). Open it in a phone browser held upright.
 
-- **Red** is you, **blue** is the computer. 3 rounds × 1 minute.
+- **Red** is you, **blue** is the computer. 1-minute rounds: 3 per fight, 9 at Pro level (in the Hard column, same rules and Hard opponent).
 - Tap **Choose your Fight** to pick a level. Levels sit in three columns (Easy, Medium, Hard); add new ones to the `LEVELS` list in the script.
 - Touch: arrow pad on the left, **L** / **R** punch buttons on the right. Keyboard: arrows/WASD to move, Z/X (or J/K) to punch.
 - Every punch costs stamina. Hits on gloves or body do little; head hits do a lot, more the closer they land to the nose. Each face hit = 1 point.
