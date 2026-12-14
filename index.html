@@ -658,8 +658,8 @@ function endRound(how, winner, loser) {
 
 function nextAfterRound() {
   if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) showMatchCard(); return; }
-  // Pro: heal half of the remaining health between rounds
-  if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 1.5);
+  // Champion: health doubles between rounds (never above 100)
+  if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 2);
   G.round++; startRound();
 }
 
@@ -702,7 +702,7 @@ function showRoundCard() {
   overlay.innerHTML = `<div class="card"><h2>${head}</h2>
     <div class="score"><span class="red">${red.points}</span> : <span class="blue">${blue.points}</span></div>
     <p>Rounds won: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span></p>
-    <p>${G.level && G.level.heal ? 'Each boxer heals half of their remaining health.' : 'Health carries over.'} Stamina refills for the next round.</p>
+    <p>${G.level && G.level.heal ? 'Each boxer’s remaining health doubles (up to 100).' : 'Health carries over.'} Stamina refills for the next round.</p>
     <div class="row"><button id="nextBtn">${r.matchOver ? 'See result' : 'Next round'}</button></div></div>`;
   document.getElementById('nextBtn').onclick = () => { audio(); nextAfterRound(); };
 }
