@@ -311,7 +311,7 @@ const TRAP_HITS = 3, TRAP_WINDOW = 4, ROPE_ZONE = 55;
 const atRopes = b => b.x < ROPE_ZONE || b.x > W - ROPE_ZONE || b.y < ROPE_ZONE || b.y > H - ROPE_ZONE;
 function startBreak() {
   G.state = 'break'; G.breakT = 0;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; b.shocked = false; }
   // the boxer facing up ends below the centre, the other above
   const up = red.face === -1 ? red : blue, down = opp(up);
   up.to = { x: W / 2, y: H / 2 + 58 }; down.to = { x: W / 2, y: H / 2 - 58 };
