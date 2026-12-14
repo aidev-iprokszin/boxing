@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1b1d2a">
 <title>Top-Down Boxing</title>
-<meta name="claude:search" content="A two-player-style boxing game seen from above, played against a computer opponent in a ring. Move with an on-screen arrow pad and throw left and right punches with touch buttons, managing health and stamina bars over three one-minute rounds. Cartoon boxers with big red and blue gloves, arcade fighting game for phones.">
+<meta name="claude:search" content="A two-player-style boxing game seen from above, played against a computer opponent in a ring. Move with an on-screen arrow pad and throw left and right punches with touch buttons, managing health and stamina bars over short 30-second rounds. Cartoon boxers with big red and blue gloves, arcade fighting game for phones.">
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: #1b1d2a; color: #fff; overflow: hidden;
@@ -48,7 +48,7 @@
   #overlay button.alt { background: #5a6088; color: #fff; }
   #overlay .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
   #overlay .col { display: flex; flex-direction: column; gap: 8px; background: #22253a; border-radius: 12px; padding: 10px 6px; }
-  #overlay .col button { min-width: 0; padding: 12px 4px; font-size: 15px; }
+  #overlay .col button { min-width: 0; padding: 12px 2px; font-size: clamp(12px, 3.6vw, 15px); }
   #overlay .score { font-size: 40px; font-weight: 900; margin: 4px 0 8px; }
   .red { color: #ff5a5a; } .blue { color: #5aa8ff; }
   #pauseBtn { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 40px; height: 22px;
@@ -77,7 +77,7 @@
 
 // ---------- Tunables ----------
 const W = 250, H = 330;            // ring floor size (world units)
-const ROUND_TIME = 60;
+const ROUND_TIME = 30;
 const rounds = () => (G.level && G.level.rounds) || 3;
 const SPEED = 105;
 const MIN_DIST = 52;               // body collision distance
@@ -87,8 +87,9 @@ const GUARD_X = 23, GUARD_Y = 22;   // guard glove position (local)
 const PUNCH_X = 5, PUNCH_Y = 68;    // full-extension glove position (local)
 const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
+const SHOCK_END = 25;             // stamina a shocked boxer must recover to before punching again
 const PUSH_COST = 22;               // stamina per second while pushing the opponent away
-const CHAIN_WINDOW = 1.2;           // same arm again within this many seconds = chained
+const CHAIN_WINDOW = 0.5;           // same arm again within this many seconds of the last throw = chained (a punch takes 0.32 s)
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
 const REGEN = 11;                   // stamina per second at full health
 const FX = {
@@ -248,7 +249,7 @@ const G = { state: 'title', round: 1, timer: ROUND_TIME, msgT: 0, diff: 'medium'
   fx: [], shake: 0, log: [], result: null, sim: false };
 window.__game = { G, red, blue, input };
 
-// ---------- Referee (Pro level, decorative) ----------
+// ---------- Referee (Champion level) ----------
 // Walks a lane along the left or right ropes, following the fighters up and
 // down. To change sides it goes around via the top or bottom edge, whichever
 // is further from the fighters, so it never walks through them.
@@ -304,11 +305,51 @@ function drawRef() {
   ctx.restore();
 }
 
+// Break: 3+ hits in 4 s on a boxer at the ropes -> referee walks in, calls BREAK!
+// and sends both boxers back to the middle of the ring. The clock stops meanwhile.
+const TRAP_HITS = 3, TRAP_WINDOW = 4, ROPE_ZONE = 55;
+const atRopes = b => b.x < ROPE_ZONE || b.x > W - ROPE_ZONE || b.y < ROPE_ZONE || b.y > H - ROPE_ZONE;
+function startBreak() {
+  G.state = 'break'; G.breakT = 0;
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; b.shocked = false; }
+  // the boxer facing up ends below the centre, the other above
+  const up = red.face === -1 ? red : blue, down = opp(up);
+  up.to = { x: W / 2, y: H / 2 + 58 }; down.to = { x: W / 2, y: H / 2 - 58 };
+  ref.path = []; ref.from = { x: ref.x, y: ref.y };
+  addFx((red.x + blue.x) / 2, (red.y + blue.y) / 2, 'BREAK!', '#fff', 1.6);
+  sound('thud', 0.5);
+}
+function updateBreak(dt) {
+  G.breakT += dt;
+  const t = G.breakT, ease = k => k * k * (3 - 2 * k);
+  const mid = { x: (red.x + blue.x) / 2, y: (red.y + blue.y) / 2 };
+  // 0-0.6 s: referee hurries in between them
+  if (t < 0.6) {
+    const k = ease(t / 0.6);
+    ref.x = ref.from.x + (mid.x - ref.from.x) * k; ref.y = ref.from.y + (mid.y - ref.from.y) * k;
+    ref.moving = 1; ref.walk += dt * 16;
+  } else if (t < 1.9) {
+    // 0.6-1.9 s: boxers walk back to the centre, referee between them
+    const k = ease((t - 0.6) / 1.3);
+    for (const b of boxers) { b.x = b.from.x + (b.to.x - b.from.x) * k; b.y = b.from.y + (b.to.y - b.from.y) * k; b.moving = 1; b.walk += dt * 9; }
+    ref.x = (red.x + blue.x) / 2; ref.y = (red.y + blue.y) / 2; ref.walk += dt * 9;
+  } else {
+    for (const b of boxers) b.moving = 0;
+    // referee heads back out to a side lane between the fighters, then the fight resumes
+    ref.side = ref.x < W / 2 ? -1 : 1;
+    ref.path = [{ x: ref.side < 0 ? REF_LANE : W - REF_LANE, y: H / 2 }];
+    G.state = 'fight';
+    addFx(W / 2, H / 2 + 10, 'BOX!', '#ffd400', 1.2);
+  }
+  const want = Math.atan2(mid.x - ref.x + 0.001, -(red.y - ref.y));
+  ref.angle += (Math.atan2(Math.sin(want - ref.angle), Math.cos(want - ref.angle))) * Math.min(1, dt * 8);
+}
+
 function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.trapHits = []; }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -329,10 +370,9 @@ function throwPunch(b, i) {
   const p = b.punches[i];
   if (p.t >= 0 || b.stun > 0) return false;
   const cost = punchCost(b, i);
-  if (b.stamina <= cost + 1) { b.tired = 0.6; return false; }
+  if (b.shocked || b.stamina <= cost + 1) { b.tired = 0.6; return false; }
   b.chain = chainCount(b, i); b.lastHand = i; b.lastThrow = G.time;
   b.stamina -= cost; p.t = 0; p.hit = false;
-  if (b.chain >= 2 && b === red && !G.sim) addFx(b.x, b.y + 40, 'same arm −' + Math.round(cost), '#ffb347', 0.75);
   if (!b.isAI || G.sim) sound('whoosh');
   return true;
 }
@@ -342,14 +382,17 @@ function applyHit(att, def, kind, f, at) {
   if (kind === 'glove') { st = FX.glove.st; hp = FX.glove.hp; }
   else if (kind === 'body') { st = FX.body.st; hp = FX.body.hp; }
   else { st = FX.head.st + FX.head.stF * f; hp = FX.head.hp + FX.head.hpF * f; }
-  def.stamina -= st; def.health -= hp;
+  // Out of stamina: the stamina part of a hit goes straight to health
+  const toStamina = def.shocked ? 0 : Math.min(st, Math.max(0, def.stamina));
+  def.stamina -= toStamina; def.health -= hp + (st - toStamina);
+  if (def.stamina <= 0 && !def.shocked) { def.stamina = 0; def.shocked = true; addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1); }
   if (kind === 'head') {
     att.points++; att.totalPoints++;
     def.stun = 0.18 + 0.3 * f; def.flash = 0.25;
     // knockback along attacker's facing
     def.y += att.face * (5 + 10 * f);
     G.shake = Math.max(G.shake, 3 + 6 * f);
-    addFx(at.x, at.y, f > 0.72 ? 'NOSE!' : '+1', f > 0.72 ? '#ffd400' : '#fff', 1 + f * 0.6);
+    addFx(at.x, at.y, f > 0.72 ? ['NOSE!', 'CHIN!', 'EYE!'][Math.floor(Math.random() * 3)] : '+1', f > 0.72 ? '#ffd400' : '#fff', 1 + f * 0.6);
     addStar(at.x, at.y, 1 + f);
     sound('head', f); if (def === red) buzz(40 + 60 * f);
   } else {
@@ -357,6 +400,7 @@ function applyHit(att, def, kind, f, at) {
     sound('thud', 0.5); if (def === red) buzz(15);
   }
   G.log.push({ t: G.time, att: att.name, kind, f: +f.toFixed(2) });
+  if (hasRef() && kind !== 'glove' && atRopes(def)) def.trapHits.push(G.time);
 }
 
 function updatePunches(b, dt) {
@@ -472,7 +516,7 @@ function aiTactical(b, d, cfg, dt) {
   const aligned = Math.min(Math.abs(theirX(0) - b.x), Math.abs(theirX(1) - b.x)) < 12;
   if (a.t <= 0) {
     a.t = cfg.react * (0.8 + Math.random() * 0.4);
-    const lead = b.points - d.points, late = G.timer < 15;
+    const lead = b.points - d.points, late = G.timer < 8;
     if (b.stamina < cfg.rest) { a.mode = 'recover'; }
     else if (a.mode === 'recover' && b.stamina < 55) { /* keep recovering */ }
     else if (d.stamina < 40 || d.health < 30 || (late && lead < 0)) a.mode = 'kill';
@@ -534,6 +578,7 @@ function update(dt) {
     G.msgT -= dt; if (G.msgT <= 0 && G.sim) nextAfterRound();
     return;
   }
+  if (G.state === 'break') return updateBreak(dt);
   if (G.state !== 'fight') return;
 
   G.timer -= dt;
@@ -548,6 +593,11 @@ function update(dt) {
 
   for (const b of boxers) b.stun = Math.max(0, b.stun - dt);
   updatePunches(red, dt); updatePunches(blue, dt);
+  // referee steps in when a boxer is being nailed to the ropes
+  if (hasRef()) for (const b of boxers) {
+    b.trapHits = b.trapHits.filter(t => G.time - t < TRAP_WINDOW);
+    if (b.trapHits.length >= TRAP_HITS && atRopes(b)) { startBreak(); return; }
+  }
 
   // body collision
   const dx = blue.x - red.x, dy = blue.y - red.y, dd = Math.hypot(dx, dy) || 0.01;
@@ -556,7 +606,7 @@ function update(dt) {
     // The boxer being pushed pays nothing unless they are pushing back too.
     const over = MIN_DIST - dd, nx = dx / dd, ny = dy / dd;
     const into = b => (b.vx || 0) * (b === red ? nx : -nx) + (b.vy || 0) * (b === red ? ny : -ny);
-    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10;
+    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10 && !b.shocked;
     const rp = pushing(red), bp = pushing(blue);
     let rShare = 0.5;                       // part of the overlap red gives back
     if (rp && !bp) rShare = 0; else if (bp && !rp) rShare = 1;
@@ -580,14 +630,15 @@ function update(dt) {
 
   // stamina regen: faster with more health
   for (const b of boxers) {
-    if (b.stamina > 0) b.stamina = Math.min(100, b.stamina + REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * dt);
+    // shocked boxers recover at half speed and stay shocked until back to SHOCK_END
+    const rate = REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.shocked ? 0.5 : 1);
+    b.stamina = Math.min(100, b.stamina + rate * dt);
+    if (b.shocked && b.stamina >= SHOCK_END) b.shocked = false;
   }
 
   // end conditions
   const ko = boxers.find(b => b.health <= 0);
   if (ko) return endRound('ko', opp(ko), ko);
-  const gassed = boxers.find(b => b.stamina <= 0);
-  if (gassed) return endRound('stamina', opp(gassed), gassed);
   if (G.timer <= 0) {
     G.timer = 0;
     const w = red.points > blue.points ? red : blue.points > red.points ? blue : null;
@@ -607,8 +658,8 @@ function endRound(how, winner, loser) {
 
 function nextAfterRound() {
   if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) showMatchCard(); return; }
-  // Pro: heal half of the remaining health between rounds
-  if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 1.5);
+  // Champion: health doubles between rounds (never above 100)
+  if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 2);
   G.round++; startRound();
 }
 
@@ -617,9 +668,9 @@ function cn(b) { return b === red ? '<span class="red">RED (you)</span>' : '<spa
 function showTitle() {
   overlay.innerHTML = `<div class="card">
     <h1>🥊 TOP-DOWN BOXING</h1>
-    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 9 at Pro level.</p>
+    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 30-second rounds: 3 per fight, 12 at Champion level.</p>
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
-    <p>Run out of stamina from a hit and you lose the round. Health never comes back: at zero it's a KO.</p>
+    <p>At zero stamina you're shocked: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
     <div class="row">
       <button id="chooseBtn">Choose your Fight</button>
     </div></div>`;
@@ -629,7 +680,7 @@ function showTitle() {
 const LEVELS = [
   { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
   { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
-  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Pro', diff: 'pro', rounds: 9, heal: true, referee: true }] }
+  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true }] }
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
@@ -647,12 +698,11 @@ function showRoundCard() {
   const r = G.result;
   let head;
   if (r.how === 'ko') head = `KNOCKOUT! ${cn(r.winner)} wins`;
-  else if (r.how === 'stamina') head = `${cn(r.loser)} is out of stamina`;
   else head = r.winner ? `${cn(r.winner)} takes round ${r.round}` : `Round ${r.round} is a draw`;
   overlay.innerHTML = `<div class="card"><h2>${head}</h2>
     <div class="score"><span class="red">${red.points}</span> : <span class="blue">${blue.points}</span></div>
     <p>Rounds won: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span></p>
-    <p>${G.level && G.level.heal ? 'Each boxer heals half of their remaining health.' : 'Health carries over.'} Stamina refills for the next round.</p>
+    <p>${G.level && G.level.heal ? 'Each boxer’s remaining health doubles (up to 100).' : 'Health carries over.'} Stamina refills for the next round.</p>
     <div class="row"><button id="nextBtn">${r.matchOver ? 'See result' : 'Next round'}</button></div></div>`;
   document.getElementById('nextBtn').onclick = () => { audio(); nextAfterRound(); };
 }
@@ -776,8 +826,8 @@ function drawBoxer(b) {
   }
   if (b.tired > 0) { // "too tired" puff
     ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('tired!', b.x, b.y + 46);
-    ctx.fillText('tired!', b.x, b.y + 46);
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('winded ..', b.x, b.y + 46);
+    ctx.fillText('winded ..', b.x, b.y + 46);
   }
 }
 function drawFx() {
@@ -825,7 +875,7 @@ function drawHud() {
     }
     const hc = b.health > 50 ? '#3ccf6e' : b.health > 25 ? '#f2a93b' : '#e8473b';
     bar(x, 26, bw, 16, b.health, hc, 'HEALTH ' + Math.max(0, Math.ceil(b.health)), right);
-    bar(x, 46, bw, 16, b.stamina, '#f2d23b', 'STAMINA ' + Math.max(0, Math.ceil(b.stamina)), right);
+    bar(x, 46, bw, 16, b.stamina, b.shocked ? '#ff6b4a' : '#f2d23b', (b.shocked ? 'SHOCKED ' : 'STAMINA ') + Math.max(0, Math.ceil(b.stamina)), right);
     ctx.fillStyle = '#1a1a1a';
     // points
     ctx.font = '900 20px system-ui'; ctx.textAlign = right ? 'right' : 'left';
