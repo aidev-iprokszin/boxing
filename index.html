@@ -89,7 +89,7 @@ const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
 const EXHAUST_END = 25;             // stamina a gassed boxer must recover to before punching again
 const PUSH_COST = 22;               // stamina per second while pushing the opponent away
-const CHAIN_WINDOW = 1.2;           // same arm again within this many seconds = chained
+const CHAIN_WINDOW = 0.5;           // same arm again within this many seconds of the last throw = chained (a punch takes 0.32 s)
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
 const REGEN = 11;                   // stamina per second at full health
 const FX = {
@@ -333,7 +333,6 @@ function throwPunch(b, i) {
   if (b.exhausted || b.stamina <= cost + 1) { b.tired = 0.6; return false; }
   b.chain = chainCount(b, i); b.lastHand = i; b.lastThrow = G.time;
   b.stamina -= cost; p.t = 0; p.hit = false;
-  if (b.chain >= 1 && b === red && !G.sim) addFx(b.x, b.y + 40, 'POWERPUNCH!', '#ff2a2a', 0.85);
   if (!b.isAI || G.sim) sound('whoosh');
   return true;
 }
