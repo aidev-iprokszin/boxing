@@ -245,7 +245,64 @@ const G = { state: 'title', round: 1, timer: ROUND_TIME, msgT: 0, diff: 'medium'
   fx: [], shake: 0, log: [], result: null, sim: false };
 window.__game = { G, red, blue, input };
 
+// ---------- Referee (Pro level, decorative) ----------
+// Walks a lane along the left or right ropes, following the fighters up and
+// down. To change sides it goes around via the top or bottom edge, whichever
+// is further from the fighters, so it never walks through them.
+const REF_LANE = 10, REF_EDGE = 8, REF_SPEED = 85;
+const ref = { x: REF_LANE, y: H / 2, side: -1, path: [], walk: 0, moving: 0, angle: Math.PI / 2 };
+window.__game.ref = ref;
+const hasRef = () => !!(G.level && G.level.referee);
+function resetRef() { ref.side = -1; ref.x = REF_LANE; ref.y = H / 2; ref.path = []; ref.angle = Math.PI / 2; }
+function updateRef(dt) {
+  const laneX = side => side < 0 ? REF_LANE : W - REF_LANE;
+  const cy = (red.y + blue.y) / 2, cx = (red.x + blue.x) / 2;
+  if (!ref.path.length) {
+    // fighters drifting toward our side and the other side is roomier: switch
+    const near = Math.min(...boxers.map(b => Math.abs(b.x - laneX(ref.side))));
+    const farOther = Math.min(...boxers.map(b => Math.abs(b.x - laneX(-ref.side))));
+    if (near < 62 && farOther > near + 30) {
+      const edgeY = cy > H / 2 ? REF_EDGE : H - REF_EDGE;
+      ref.path = [{ x: laneX(ref.side), y: edgeY }, { x: laneX(-ref.side), y: edgeY }];
+      ref.side = -ref.side;
+    }
+  }
+  let tx, ty;
+  if (ref.path.length) { tx = ref.path[0].x; ty = ref.path[0].y; }
+  else { tx = laneX(ref.side); ty = Math.max(30, Math.min(H - 30, cy)); }
+  const dx = tx - ref.x, dy = ty - ref.y, d = Math.hypot(dx, dy);
+  const sp = ref.path.length ? REF_SPEED * 1.4 : REF_SPEED;
+  if (d < 2) { if (ref.path.length) ref.path.shift(); ref.moving = 0; }
+  else { const k = Math.min(d, sp * dt) / d; ref.x += dx * k; ref.y += dy * k; ref.moving = 1; ref.walk += dt * 10; }
+  // always look at the fighters
+  const want = Math.atan2(cx - ref.x, -(cy - ref.y));
+  let da = want - ref.angle; da = Math.atan2(Math.sin(da), Math.cos(da));
+  ref.angle += da * Math.min(1, dt * 6);
+}
+function drawRef() {
+  ctx.save(); ctx.translate(ref.x, ref.y); ctx.rotate(ref.angle); ctx.scale(0.85, 0.85);
+  const sw = Math.sin(ref.walk) * 6 * ref.moving;
+  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(3, 4, 30, 24, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#222';
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 10, 16 + s * sw, 6, 10, 0, 0, Math.PI * 2); ctx.fill(); }
+  // striped shirt shoulders
+  ctx.save(); ctx.beginPath(); ctx.ellipse(0, 3, 27, 13, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#fafafa'; ctx.fillRect(-30, -12, 60, 30);
+  ctx.fillStyle = '#1a1a1a'; for (let x = -27; x < 30; x += 9) ctx.fillRect(x, -12, 4.5, 30);
+  ctx.restore();
+  ctx.beginPath(); ctx.ellipse(0, 3, 27, 13, 0, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = OUT; ctx.stroke();
+  // arms at the sides, hands swinging a little
+  for (const s of [-1, 1]) circle(s * 27, 2 - s * sw * 0.6, 5.5, SKIN, 2.5);
+  // head: grey hair, bow tie in front
+  circle(0, 0, 12, SKIN, 3);
+  ctx.fillStyle = '#9a9a9a'; ctx.beginPath(); ctx.ellipse(0, 2, 10, 8, 0, 0, Math.PI * 2); ctx.fill();
+  circle(0, -11, 3, SKIN_D, 2);
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.moveTo(-6, -16); ctx.lineTo(0, -14); ctx.lineTo(6, -16); ctx.lineTo(6, -12); ctx.lineTo(0, -14); ctx.lineTo(-6, -12); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
 function resetPositions() {
+  resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
   for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; }
@@ -442,6 +499,7 @@ function update(dt) {
   }
   G.shake = Math.max(0, G.shake - dt * 25);
   G.fx = G.fx.filter(f => (f.t += dt) < f.life);
+  if (hasRef() && G.state === 'fight') updateRef(dt);
 
   if (G.state === 'intro') {
     G.msgT -= dt; if (G.msgT <= 0) G.state = 'fight';
@@ -530,7 +588,7 @@ function showTitle() {
 const LEVELS = [
   { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
   { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
-  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Pro', diff: 'pro', rounds: 9, heal: true }] }
+  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Pro', diff: 'pro', rounds: 9, heal: true, referee: true }] }
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
@@ -746,8 +804,8 @@ function draw() {
   ctx.translate(view.ox + sx, view.oy + sy); ctx.scale(view.scale, view.scale);
   drawRing();
   // draw the one further up first
-  const order = red.y < blue.y ? [red, blue] : [blue, red];
-  for (const b of order) drawBoxer(b);
+  const people = [red, blue].concat(hasRef() ? [ref] : []).sort((p, q) => p.y - q.y);
+  for (const b of people) b === ref ? drawRef() : drawBoxer(b);
   drawFx();
   if (G.state === 'intro') {
     ctx.textAlign = 'center'; ctx.font = '900 40px system-ui'; ctx.lineWidth = 6; ctx.strokeStyle = '#000';
