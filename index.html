@@ -87,6 +87,7 @@ const GUARD_X = 23, GUARD_Y = 22;   // guard glove position (local)
 const PUNCH_X = 5, PUNCH_Y = 68;    // full-extension glove position (local)
 const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
+const PUSH_COST = 22;               // stamina per second while pushing the opponent away
 const CHAIN_WINDOW = 1.2;           // same arm again within this many seconds = chained
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
 const REGEN = 11;                   // stamina per second at full health
@@ -399,11 +400,19 @@ function updatePunches(b, dt) {
 function moveBoxer(b, mx, my, dt) {
   const slow = (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
   const vx = mx * SPEED * slow, vy = my * SPEED * slow;
-  b.x += vx * dt; b.y += vy * dt;
+  b.x += vx * dt; b.y += vy * dt; b.vx = vx; b.vy = vy;
   b.moving = Math.hypot(mx, my);
   if (b.moving > 0.1) b.walk += dt * 11 * slow;
   b.x = Math.max(30, Math.min(W - 30, b.x));
   b.y = Math.max(30, Math.min(H - 30, b.y));
+}
+
+// AIs don't walk into the opponent's body: pushing costs a lot of stamina
+function avoidPush(b, mx, my) {
+  const d = opp(b), dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1;
+  const into = (mx * dx + my * dy) / dd;
+  if (dd < MIN_DIST + 6 && into > 0) { mx -= into * dx / dd; my -= into * dy / dd; }
+  return { mx, my };
 }
 
 // ---------- AI ----------
@@ -434,6 +443,7 @@ function aiThink(b, dt) {
   // keep inside ring when retreating: slide sideways instead
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   // decide to punch
   if (a.mode !== 'retreat' && a.cool <= 0 && b.stamina > cfg.rest - 10 && b.stun <= 0) {
@@ -491,6 +501,7 @@ function aiTactical(b, d, cfg, dt) {
   let mx = a.tx - b.x, my = a.ty - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   // punch only clean shots at the nose, and only with stamina to spare
   if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
@@ -507,7 +518,7 @@ function aiTactical(b, d, cfg, dt) {
 function update(dt) {
   G.time += dt;
   for (const b of boxers) {
-    b.flash = Math.max(0, b.flash - dt); b.tired = Math.max(0, b.tired - dt);
+    b.flash = Math.max(0, b.flash - dt); b.tired = Math.max(0, b.tired - dt); b.pushT = Math.max(0, (b.pushT || 0) - dt);
     const target = b.face === -1 ? 0 : Math.PI;
     let da = target - b.visAngle; b.visAngle += da * Math.min(1, dt * 14);
   }
@@ -541,9 +552,25 @@ function update(dt) {
   // body collision
   const dx = blue.x - red.x, dy = blue.y - red.y, dd = Math.hypot(dx, dy) || 0.01;
   if (dd < MIN_DIST) {
-    const push = (MIN_DIST - dd) / 2, nx = dx / dd, ny = dy / dd;
-    red.x -= nx * push; red.y -= ny * push; blue.x += nx * push; blue.y += ny * push;
+    // Pushing: whoever is walking into the other displaces them and pays stamina.
+    // The boxer being pushed pays nothing unless they are pushing back too.
+    const over = MIN_DIST - dd, nx = dx / dd, ny = dy / dd;
+    const into = b => (b.vx || 0) * (b === red ? nx : -nx) + (b.vy || 0) * (b === red ? ny : -ny);
+    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10;
+    const rp = pushing(red), bp = pushing(blue);
+    let rShare = 0.5;                       // part of the overlap red gives back
+    if (rp && !bp) rShare = 0; else if (bp && !rp) rShare = 1;
+    for (const b of boxers) if (pushing(b)) { b.stamina = Math.max(10, b.stamina - PUSH_COST * dt); b.pushT = 0.15; }
+    red.x -= nx * over * rShare; red.y -= ny * over * rShare;
+    blue.x += nx * over * (1 - rShare); blue.y += ny * over * (1 - rShare);
     for (const b of boxers) { b.x = Math.max(30, Math.min(W - 30, b.x)); b.y = Math.max(30, Math.min(H - 30, b.y)); }
+    // pushed against the ropes: the pusher is stopped instead
+    const ex = blue.x - red.x, ey = blue.y - red.y, ed = Math.hypot(ex, ey) || 0.01;
+    if (ed < MIN_DIST - 0.5) {
+      const left = MIN_DIST - ed, s2 = rShare === 0 ? 1 : rShare === 1 ? 0 : 0.5;
+      red.x -= ex / ed * left * s2; red.y -= ey / ed * left * s2;
+      blue.x += ex / ed * left * (1 - s2); blue.y += ey / ed * left * (1 - s2);
+    }
   }
   // passed each other -> both flip to face again
   if ((red.face === -1 && red.y < blue.y - 2) || (red.face === 1 && red.y > blue.y + 2)) {
@@ -591,7 +618,7 @@ function showTitle() {
   overlay.innerHTML = `<div class="card">
     <h1>🥊 TOP-DOWN BOXING</h1>
     <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 9 at Pro level.</p>
-    <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
+    <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
     <p>Run out of stamina from a hit and you lose the round. Health never comes back: at zero it's a KO.</p>
     <div class="row">
       <button id="chooseBtn">Choose your Fight</button>
@@ -742,6 +769,11 @@ function drawBoxer(b) {
     }
   }
   ctx.restore();
+  if (b.pushT > 0 && b === red && !G.sim) {
+    ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffb347';
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('pushing!', b.x, b.y - 48);
+    ctx.fillText('pushing!', b.x, b.y - 48);
+  }
   if (b.tired > 0) { // "too tired" puff
     ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
     ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('tired!', b.x, b.y + 46);
