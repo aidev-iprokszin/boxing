@@ -305,11 +305,51 @@ function drawRef() {
   ctx.restore();
 }
 
+// Break: 3+ hits in 4 s on a boxer at the ropes -> referee walks in, calls BREAK!
+// and sends both boxers back to the middle of the ring. The clock stops meanwhile.
+const TRAP_HITS = 3, TRAP_WINDOW = 4, ROPE_ZONE = 55;
+const atRopes = b => b.x < ROPE_ZONE || b.x > W - ROPE_ZONE || b.y < ROPE_ZONE || b.y > H - ROPE_ZONE;
+function startBreak() {
+  G.state = 'break'; G.breakT = 0;
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; }
+  // the boxer facing up ends below the centre, the other above
+  const up = red.face === -1 ? red : blue, down = opp(up);
+  up.to = { x: W / 2, y: H / 2 + 58 }; down.to = { x: W / 2, y: H / 2 - 58 };
+  ref.path = []; ref.from = { x: ref.x, y: ref.y };
+  addFx((red.x + blue.x) / 2, (red.y + blue.y) / 2, 'BREAK!', '#fff', 1.6);
+  sound('thud', 0.5);
+}
+function updateBreak(dt) {
+  G.breakT += dt;
+  const t = G.breakT, ease = k => k * k * (3 - 2 * k);
+  const mid = { x: (red.x + blue.x) / 2, y: (red.y + blue.y) / 2 };
+  // 0-0.6 s: referee hurries in between them
+  if (t < 0.6) {
+    const k = ease(t / 0.6);
+    ref.x = ref.from.x + (mid.x - ref.from.x) * k; ref.y = ref.from.y + (mid.y - ref.from.y) * k;
+    ref.moving = 1; ref.walk += dt * 16;
+  } else if (t < 1.9) {
+    // 0.6-1.9 s: boxers walk back to the centre, referee between them
+    const k = ease((t - 0.6) / 1.3);
+    for (const b of boxers) { b.x = b.from.x + (b.to.x - b.from.x) * k; b.y = b.from.y + (b.to.y - b.from.y) * k; b.moving = 1; b.walk += dt * 9; }
+    ref.x = (red.x + blue.x) / 2; ref.y = (red.y + blue.y) / 2; ref.walk += dt * 9;
+  } else {
+    for (const b of boxers) b.moving = 0;
+    // referee heads back out to a side lane between the fighters, then the fight resumes
+    ref.side = ref.x < W / 2 ? -1 : 1;
+    ref.path = [{ x: ref.side < 0 ? REF_LANE : W - REF_LANE, y: H / 2 }];
+    G.state = 'fight';
+    addFx(W / 2, H / 2 + 10, 'BOX!', '#ffd400', 1.2);
+  }
+  const want = Math.atan2(mid.x - ref.x + 0.001, -(red.y - ref.y));
+  ref.angle += (Math.atan2(Math.sin(want - ref.angle), Math.cos(want - ref.angle))) * Math.min(1, dt * 8);
+}
+
 function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.exhausted = false; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.exhausted = false; b.trapHits = []; }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -360,6 +400,7 @@ function applyHit(att, def, kind, f, at) {
     sound('thud', 0.5); if (def === red) buzz(15);
   }
   G.log.push({ t: G.time, att: att.name, kind, f: +f.toFixed(2) });
+  if (hasRef() && kind !== 'glove' && atRopes(def)) def.trapHits.push(G.time);
 }
 
 function updatePunches(b, dt) {
@@ -537,6 +578,7 @@ function update(dt) {
     G.msgT -= dt; if (G.msgT <= 0 && G.sim) nextAfterRound();
     return;
   }
+  if (G.state === 'break') return updateBreak(dt);
   if (G.state !== 'fight') return;
 
   G.timer -= dt;
@@ -551,6 +593,11 @@ function update(dt) {
 
   for (const b of boxers) b.stun = Math.max(0, b.stun - dt);
   updatePunches(red, dt); updatePunches(blue, dt);
+  // referee steps in when a boxer is being nailed to the ropes
+  if (hasRef()) for (const b of boxers) {
+    b.trapHits = b.trapHits.filter(t => G.time - t < TRAP_WINDOW);
+    if (b.trapHits.length >= TRAP_HITS && atRopes(b)) { startBreak(); return; }
+  }
 
   // body collision
   const dx = blue.x - red.x, dy = blue.y - red.y, dd = Math.hypot(dx, dy) || 0.01;
