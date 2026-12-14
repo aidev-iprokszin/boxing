@@ -352,7 +352,7 @@ function applyHit(att, def, kind, f, at) {
     // knockback along attacker's facing
     def.y += att.face * (5 + 10 * f);
     G.shake = Math.max(G.shake, 3 + 6 * f);
-    addFx(at.x, at.y, f > 0.72 ? 'NOSE!' : '+1', f > 0.72 ? '#ffd400' : '#fff', 1 + f * 0.6);
+    addFx(at.x, at.y, f > 0.72 ? ['NOSE!', 'CHIN!', 'EYE!'][Math.floor(Math.random() * 3)] : '+1', f > 0.72 ? '#ffd400' : '#fff', 1 + f * 0.6);
     addStar(at.x, at.y, 1 + f);
     sound('head', f); if (def === red) buzz(40 + 60 * f);
   } else {
