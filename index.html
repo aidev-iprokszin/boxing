@@ -87,6 +87,7 @@ const GUARD_X = 23, GUARD_Y = 22;   // guard glove position (local)
 const PUNCH_X = 5, PUNCH_Y = 68;    // full-extension glove position (local)
 const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
+const EXHAUST_END = 25;             // stamina a gassed boxer must recover to before punching again
 const PUSH_COST = 22;               // stamina per second while pushing the opponent away
 const CHAIN_WINDOW = 1.2;           // same arm again within this many seconds = chained
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
@@ -308,7 +309,7 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.exhausted = false; }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -329,7 +330,7 @@ function throwPunch(b, i) {
   const p = b.punches[i];
   if (p.t >= 0 || b.stun > 0) return false;
   const cost = punchCost(b, i);
-  if (b.stamina <= cost + 1) { b.tired = 0.6; return false; }
+  if (b.exhausted || b.stamina <= cost + 1) { b.tired = 0.6; return false; }
   b.chain = chainCount(b, i); b.lastHand = i; b.lastThrow = G.time;
   b.stamina -= cost; p.t = 0; p.hit = false;
   if (b.chain >= 2 && b === red && !G.sim) addFx(b.x, b.y + 40, 'same arm −' + Math.round(cost), '#ffb347', 0.75);
@@ -342,7 +343,10 @@ function applyHit(att, def, kind, f, at) {
   if (kind === 'glove') { st = FX.glove.st; hp = FX.glove.hp; }
   else if (kind === 'body') { st = FX.body.st; hp = FX.body.hp; }
   else { st = FX.head.st + FX.head.stF * f; hp = FX.head.hp + FX.head.hpF * f; }
-  def.stamina -= st; def.health -= hp;
+  // Out of stamina: the stamina part of a hit goes straight to health
+  const toStamina = def.exhausted ? 0 : Math.min(st, Math.max(0, def.stamina));
+  def.stamina -= toStamina; def.health -= hp + (st - toStamina);
+  if (def.stamina <= 0 && !def.exhausted) { def.stamina = 0; def.exhausted = true; addFx(def.x, def.y + 50, 'GASSED!', '#ff6b4a', 1.1); }
   if (kind === 'head') {
     att.points++; att.totalPoints++;
     def.stun = 0.18 + 0.3 * f; def.flash = 0.25;
@@ -556,7 +560,7 @@ function update(dt) {
     // The boxer being pushed pays nothing unless they are pushing back too.
     const over = MIN_DIST - dd, nx = dx / dd, ny = dy / dd;
     const into = b => (b.vx || 0) * (b === red ? nx : -nx) + (b.vy || 0) * (b === red ? ny : -ny);
-    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10;
+    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10 && !b.exhausted;
     const rp = pushing(red), bp = pushing(blue);
     let rShare = 0.5;                       // part of the overlap red gives back
     if (rp && !bp) rShare = 0; else if (bp && !rp) rShare = 1;
@@ -580,14 +584,15 @@ function update(dt) {
 
   // stamina regen: faster with more health
   for (const b of boxers) {
-    if (b.stamina > 0) b.stamina = Math.min(100, b.stamina + REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * dt);
+    // exhausted boxers recover at half speed and stay exhausted until back to EXHAUST_END
+    const rate = REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.exhausted ? 0.5 : 1);
+    b.stamina = Math.min(100, b.stamina + rate * dt);
+    if (b.exhausted && b.stamina >= EXHAUST_END) b.exhausted = false;
   }
 
   // end conditions
   const ko = boxers.find(b => b.health <= 0);
   if (ko) return endRound('ko', opp(ko), ko);
-  const gassed = boxers.find(b => b.stamina <= 0);
-  if (gassed) return endRound('stamina', opp(gassed), gassed);
   if (G.timer <= 0) {
     G.timer = 0;
     const w = red.points > blue.points ? red : blue.points > red.points ? blue : null;
@@ -619,7 +624,7 @@ function showTitle() {
     <h1>🥊 TOP-DOWN BOXING</h1>
     <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 9 at Pro level.</p>
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
-    <p>Run out of stamina from a hit and you lose the round. Health never comes back: at zero it's a KO.</p>
+    <p>At zero stamina you're gassed: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
     <div class="row">
       <button id="chooseBtn">Choose your Fight</button>
     </div></div>`;
@@ -647,7 +652,6 @@ function showRoundCard() {
   const r = G.result;
   let head;
   if (r.how === 'ko') head = `KNOCKOUT! ${cn(r.winner)} wins`;
-  else if (r.how === 'stamina') head = `${cn(r.loser)} is out of stamina`;
   else head = r.winner ? `${cn(r.winner)} takes round ${r.round}` : `Round ${r.round} is a draw`;
   overlay.innerHTML = `<div class="card"><h2>${head}</h2>
     <div class="score"><span class="red">${red.points}</span> : <span class="blue">${blue.points}</span></div>
@@ -825,7 +829,7 @@ function drawHud() {
     }
     const hc = b.health > 50 ? '#3ccf6e' : b.health > 25 ? '#f2a93b' : '#e8473b';
     bar(x, 26, bw, 16, b.health, hc, 'HEALTH ' + Math.max(0, Math.ceil(b.health)), right);
-    bar(x, 46, bw, 16, b.stamina, '#f2d23b', 'STAMINA ' + Math.max(0, Math.ceil(b.stamina)), right);
+    bar(x, 46, bw, 16, b.stamina, b.exhausted ? '#ff6b4a' : '#f2d23b', (b.exhausted ? 'GASSED ' : 'STAMINA ') + Math.max(0, Math.ceil(b.stamina)), right);
     ctx.fillStyle = '#1a1a1a';
     // points
     ctx.font = '900 20px system-ui'; ctx.textAlign = right ? 'right' : 'left';
