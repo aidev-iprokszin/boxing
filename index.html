@@ -87,6 +87,9 @@ const GUARD_X = 23, GUARD_Y = 22;   // guard glove position (local)
 const PUNCH_X = 5, PUNCH_Y = 68;    // full-extension glove position (local)
 const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
+const PUSH_COST = 22;               // stamina per second while pushing the opponent away
+const CHAIN_WINDOW = 1.2;           // same arm again within this many seconds = chained
+const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
 const REGEN = 11;                   // stamina per second at full health
 const FX = {
   glove: { st: 1.5, hp: 0.3 },
@@ -97,7 +100,7 @@ const DIFF = {
   easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45 },
   medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40 },
   hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35 },
-  pro:    { react: 0.12, aim: 2,  aggr: 0.9,  cool: 0.35, rest: 45, tactical: true }
+  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, tactical: true }
 };
 
 // ---------- Setup ----------
@@ -305,7 +308,7 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -317,11 +320,19 @@ function startRound() {
   sound('bell');
 }
 
+// Same arm in a chain costs more each time; switching arms or pausing resets it.
+function chainCount(b, i) {
+  return b.lastHand === i && G.time - b.lastThrow < CHAIN_WINDOW ? b.chain + 1 : 0;
+}
+function punchCost(b, i) { return COST * (1 + CHAIN_EXTRA * chainCount(b, i)); }
 function throwPunch(b, i) {
   const p = b.punches[i];
   if (p.t >= 0 || b.stun > 0) return false;
-  if (b.stamina <= COST + 1) { b.tired = 0.6; return false; }
-  b.stamina -= COST; p.t = 0; p.hit = false;
+  const cost = punchCost(b, i);
+  if (b.stamina <= cost + 1) { b.tired = 0.6; return false; }
+  b.chain = chainCount(b, i); b.lastHand = i; b.lastThrow = G.time;
+  b.stamina -= cost; p.t = 0; p.hit = false;
+  if (b.chain >= 2 && b === red && !G.sim) addFx(b.x, b.y + 40, 'same arm −' + Math.round(cost), '#ffb347', 0.75);
   if (!b.isAI || G.sim) sound('whoosh');
   return true;
 }
@@ -389,11 +400,19 @@ function updatePunches(b, dt) {
 function moveBoxer(b, mx, my, dt) {
   const slow = (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
   const vx = mx * SPEED * slow, vy = my * SPEED * slow;
-  b.x += vx * dt; b.y += vy * dt;
+  b.x += vx * dt; b.y += vy * dt; b.vx = vx; b.vy = vy;
   b.moving = Math.hypot(mx, my);
   if (b.moving > 0.1) b.walk += dt * 11 * slow;
   b.x = Math.max(30, Math.min(W - 30, b.x));
   b.y = Math.max(30, Math.min(H - 30, b.y));
+}
+
+// AIs don't walk into the opponent's body: pushing costs a lot of stamina
+function avoidPush(b, mx, my) {
+  const d = opp(b), dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1;
+  const into = (mx * dx + my * dy) / dd;
+  if (dd < MIN_DIST + 6 && into > 0) { mx -= into * dx / dd; my -= into * dy / dd; }
+  return { mx, my };
 }
 
 // ---------- AI ----------
@@ -410,6 +429,8 @@ function aiThink(b, dt) {
     else if (a.mode === 'press' && Math.random() < 0.04) { a.mode = 'circle'; a.modeT = 0.8 + Math.random(); a.circ = Math.random() < 0.5 ? -1 : 1; }
     else if (a.mode === 'circle' && a.modeT <= 0) a.mode = 'press';
     if (Math.random() < 0.35) a.hand = Math.random() < 0.5 ? 0 : 1;
+    // mostly avoid chaining the same arm (it costs extra stamina)
+    if (chainCount(b, a.hand) > 0 && Math.random() < 0.6) a.hand = 1 - a.hand;
     const s = a.hand === 0 ? -1 : 1;
     // want our punching glove's end point on their nose
     const err = (Math.random() * 2 - 1) * cfg.aim;
@@ -422,6 +443,7 @@ function aiThink(b, dt) {
   // keep inside ring when retreating: slide sideways instead
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   // decide to punch
   if (a.mode !== 'retreat' && a.cool <= 0 && b.stamina > cfg.rest - 10 && b.stun <= 0) {
@@ -452,18 +474,20 @@ function aiTactical(b, d, cfg, dt) {
     a.t = cfg.react * (0.8 + Math.random() * 0.4);
     const lead = b.points - d.points, late = G.timer < 15;
     if (b.stamina < cfg.rest) { a.mode = 'recover'; }
-    else if (a.mode === 'recover' && b.stamina < 80) { /* keep recovering */ }
-    else if (d.stamina < 30 || d.health < 15 || (late && lead < 0)) a.mode = 'kill';
+    else if (a.mode === 'recover' && b.stamina < 55) { /* keep recovering */ }
+    else if (d.stamina < 40 || d.health < 30 || (late && lead < 0)) a.mode = 'kill';
     else if (late && lead > 0) a.mode = 'guard';
-    else if (a.mode !== 'probe' && Math.random() < 0.12) { a.mode = 'probe'; a.modeT = 1.2; }
+    else if (a.mode !== 'probe' && Math.random() < 0.35) { a.mode = 'probe'; a.modeT = 2; }
     else if (a.mode === 'probe' && a.modeT <= 0) a.mode = 'counter';
     else if (!['counter', 'probe'].includes(a.mode)) a.mode = 'counter';
     // pick the hand that needs the smaller step to line up with their nose
     const need = i => d.x + b.face * (i === 0 ? -1 : 1) * PUNCH_X;
-    a.hand = Math.abs(need(0) - b.x) < Math.abs(need(1) - b.x) ? 0 : 1;
+    // step cost to line up each hand, plus a penalty for chaining the same arm
+    const score = i => Math.abs(need(i) - b.x) + 25 * chainCount(b, i);
+    a.hand = score(0) < score(1) ? 0 : 1;
     const err = (Math.random() * 2 - 1) * cfg.aim;
     a.tx = need(a.hand) + err;
-    const range = { recover: 150, guard: 110, counter: 100, probe: 66, kill: 64 }[a.mode];
+    const range = { recover: 105, guard: 90, counter: 80, probe: 66, kill: 64 }[a.mode];
     a.ty = d.y - b.face * range;
     // step in right after they throw: their glove is out, our window is open
     if (theyOpen >= 0 && a.mode !== 'recover' && dist < 120) a.ty = d.y - b.face * 64;
@@ -477,10 +501,11 @@ function aiTactical(b, d, cfg, dt) {
   let mx = a.tx - b.x, my = a.ty - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   // punch only clean shots at the nose, and only with stamina to spare
-  if (a.mode === 'recover' || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
-  const reserve = a.mode === 'kill' ? 15 : 35;
+  if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
+  const reserve = a.mode === 'kill' ? 12 : 22;
   if (b.stamina < reserve) return;
   const off = Math.abs(handX(a.hand) - d.x);
   const counter = theyOpen >= 0;
@@ -493,7 +518,7 @@ function aiTactical(b, d, cfg, dt) {
 function update(dt) {
   G.time += dt;
   for (const b of boxers) {
-    b.flash = Math.max(0, b.flash - dt); b.tired = Math.max(0, b.tired - dt);
+    b.flash = Math.max(0, b.flash - dt); b.tired = Math.max(0, b.tired - dt); b.pushT = Math.max(0, (b.pushT || 0) - dt);
     const target = b.face === -1 ? 0 : Math.PI;
     let da = target - b.visAngle; b.visAngle += da * Math.min(1, dt * 14);
   }
@@ -527,9 +552,25 @@ function update(dt) {
   // body collision
   const dx = blue.x - red.x, dy = blue.y - red.y, dd = Math.hypot(dx, dy) || 0.01;
   if (dd < MIN_DIST) {
-    const push = (MIN_DIST - dd) / 2, nx = dx / dd, ny = dy / dd;
-    red.x -= nx * push; red.y -= ny * push; blue.x += nx * push; blue.y += ny * push;
+    // Pushing: whoever is walking into the other displaces them and pays stamina.
+    // The boxer being pushed pays nothing unless they are pushing back too.
+    const over = MIN_DIST - dd, nx = dx / dd, ny = dy / dd;
+    const into = b => (b.vx || 0) * (b === red ? nx : -nx) + (b.vy || 0) * (b === red ? ny : -ny);
+    const pushing = b => b.moving > 0.1 && into(b) > 15 && b.stamina > 10;
+    const rp = pushing(red), bp = pushing(blue);
+    let rShare = 0.5;                       // part of the overlap red gives back
+    if (rp && !bp) rShare = 0; else if (bp && !rp) rShare = 1;
+    for (const b of boxers) if (pushing(b)) { b.stamina = Math.max(10, b.stamina - PUSH_COST * dt); b.pushT = 0.15; }
+    red.x -= nx * over * rShare; red.y -= ny * over * rShare;
+    blue.x += nx * over * (1 - rShare); blue.y += ny * over * (1 - rShare);
     for (const b of boxers) { b.x = Math.max(30, Math.min(W - 30, b.x)); b.y = Math.max(30, Math.min(H - 30, b.y)); }
+    // pushed against the ropes: the pusher is stopped instead
+    const ex = blue.x - red.x, ey = blue.y - red.y, ed = Math.hypot(ex, ey) || 0.01;
+    if (ed < MIN_DIST - 0.5) {
+      const left = MIN_DIST - ed, s2 = rShare === 0 ? 1 : rShare === 1 ? 0 : 0.5;
+      red.x -= ex / ed * left * s2; red.y -= ey / ed * left * s2;
+      blue.x += ex / ed * left * (1 - s2); blue.y += ey / ed * left * (1 - s2);
+    }
   }
   // passed each other -> both flip to face again
   if ((red.face === -1 && red.y < blue.y - 2) || (red.face === 1 && red.y > blue.y + 2)) {
@@ -577,7 +618,7 @@ function showTitle() {
   overlay.innerHTML = `<div class="card">
     <h1>🥊 TOP-DOWN BOXING</h1>
     <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 1-minute rounds: 3 per fight, 9 at Pro level.</p>
-    <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
+    <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
     <p>Run out of stamina from a hit and you lose the round. Health never comes back: at zero it's a KO.</p>
     <div class="row">
       <button id="chooseBtn">Choose your Fight</button>
@@ -728,6 +769,11 @@ function drawBoxer(b) {
     }
   }
   ctx.restore();
+  if (b.pushT > 0 && b === red && !G.sim) {
+    ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffb347';
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('pushing!', b.x, b.y - 48);
+    ctx.fillText('pushing!', b.x, b.y - 48);
+  }
   if (b.tired > 0) { // "too tired" puff
     ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
     ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeText('tired!', b.x, b.y + 46);
