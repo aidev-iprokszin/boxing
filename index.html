@@ -105,6 +105,31 @@ const DIFF = {
   hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35, chain: 0.7 },
   pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, tactical: true }
 };
+// Champion-level opponents with a boxing style (same reflexes and aim as Champion).
+// Body traits: power = damage of their hits, cost = stamina per punch,
+// speed = footwork, regen = stamina recovery (conditioning).
+// Ring plan: range = distance they like to work at, tol = how well lined up a
+// shot must be, dmin/dmax = distances they throw from, coolK = gap between
+// punches (x Champion's), reserve/rest = stamina kept back / when they back off
+// to recover, sidestep = chance to slip a punch lined up on their head,
+// weave = side-to-side head movement, body = share of body shots,
+// back = seconds they step back out after throwing (hit and move).
+const STYLES = {
+  outboxer: { power: 0.85, cost: 0.8, speed: 1.15, regen: 1.05,
+    plan: { range: 88, tol: 6, dmin: 64, dmax: 95, coolK: 1, reserve: 26, rest: 32, sidestep: 0.85, weave: 0, body: 0, back: 0.45 } },
+  swarmer:  { power: 1, cost: 0.75, speed: 1.1, regen: 1.3,
+    plan: { range: 58, tol: 10, dmin: 40, dmax: 84, coolK: 0.5, reserve: 12, rest: 18, sidestep: 0.5, weave: 12, body: 0.35, back: 0 } },
+  slugger:  { power: 1.4, cost: 1.4, speed: 0.85, regen: 1,
+    plan: { range: 70, tol: 4, dmin: 44, dmax: 90, coolK: 3.5, reserve: 24, rest: 22, sidestep: 0.2, weave: 0, body: 0, back: 0 } },
+  puncher:  { power: 1.15, cost: 1, speed: 1.05, regen: 1.05,
+    // switches between boxing outside and fighting inside as the fight demands
+    outside: { range: 84, tol: 6, dmin: 60, dmax: 92, coolK: 1, reserve: 24, rest: 30, sidestep: 0.7, weave: 0, body: 0, back: 0.3 },
+    inside:  { range: 62, tol: 8, dmin: 40, dmax: 85, coolK: 0.7, reserve: 14, rest: 22, sidestep: 0.45, weave: 8, body: 0.2, back: 0 } }
+};
+for (const k in STYLES) DIFF[k] = { ...DIFF.pro, tactical: false, style: k };
+// a computer boxer's body traits (the human always has the plain ones)
+const NO_TRAITS = { power: 1, cost: 1, speed: 1, regen: 1 };
+const traits = b => (b.isAI && STYLES[DIFF[b.ai.diff || G.diff].style]) || NO_TRAITS;
 
 // ---------- Setup ----------
 const cvs = document.getElementById('game');
@@ -352,7 +377,8 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.trapHits = []; b.combo = 0; b.lastLand = -9; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.trapHits = []; b.combo = 0; b.lastLand = -9;
+    Object.assign(b.ai, { t: 0, cool: 0, mode: 'press', modeT: 0, backT: 0, bodyShot: false, plan: null, push: false }); }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -368,7 +394,7 @@ function startRound() {
 function chainCount(b, i) {
   return b.lastHand === i && G.time - b.lastThrow < CHAIN_WINDOW ? b.chain + 1 : 0;
 }
-function punchCost(b, i) { return COST * (1 + CHAIN_EXTRA * chainCount(b, i)); }
+function punchCost(b, i) { return COST * traits(b).cost * (1 + CHAIN_EXTRA * chainCount(b, i)); }
 function throwPunch(b, i) {
   const p = b.punches[i];
   if (p.t >= 0 || b.stun > 0) return false;
@@ -385,6 +411,7 @@ function applyHit(att, def, kind, f, at) {
   if (kind === 'glove') { st = FX.glove.st; hp = FX.glove.hp; }
   else if (kind === 'body') { st = FX.body.st; hp = FX.body.hp; }
   else { st = FX.head.st + FX.head.stF * f; hp = FX.head.hp + FX.head.hpF * f; }
+  const pw = traits(att).power; st *= pw; hp *= pw;
   // Out of stamina: the stamina part of a hit goes straight to health
   const toStamina = def.shocked ? 0 : Math.min(st, Math.max(0, def.stamina));
   def.stamina -= toStamina; def.health -= hp + (st - toStamina);
@@ -398,7 +425,7 @@ function applyHit(att, def, kind, f, at) {
   }
   if (kind === 'head') {
     att.points++; att.totalPoints++;
-    def.stun = 0.18 + 0.3 * f; def.flash = 0.25;
+    def.stun = (0.18 + 0.3 * f) * Math.sqrt(pw); def.flash = 0.25;
     // knockback along attacker's facing
     def.y += att.face * (5 + 10 * f);
     G.shake = Math.max(G.shake, 3 + 6 * f);
@@ -452,7 +479,7 @@ function updatePunches(b, dt) {
 }
 
 function moveBoxer(b, mx, my, dt) {
-  const slow = (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
+  const slow = traits(b).speed * (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
   const vx = mx * SPEED * slow, vy = my * SPEED * slow;
   b.x += vx * dt; b.y += vy * dt; b.vx = vx; b.vy = vy;
   b.moving = Math.hypot(mx, my);
@@ -522,6 +549,7 @@ function tryChain(b, cfg) {
 function aiThink(b, dt) {
   const d = opp(b), cfg = DIFF[b.ai.diff || G.diff], a = b.ai;
   if (cfg.tactical) return aiTactical(b, d, cfg, dt);
+  if (cfg.style) return aiStyled(b, d, cfg, dt);
   a.t -= dt; a.cool -= dt; a.modeT -= dt;
   if (a.t <= 0) {
     a.t = cfg.react * (0.7 + Math.random() * 0.6);
@@ -628,6 +656,103 @@ function aiTactical(b, d, cfg, dt) {
   }
 }
 
+// Champion opponents with a boxing style. Same reflexes as Champion, but the
+// ring plan comes from STYLES:
+// - Out-Boxer: works at the end of its reach, throws long straight shots,
+//   steps back out after each one, slips punches and circles off the ropes.
+// - Swarmer: walks into the pocket, weaves side to side, throws fast
+//   alternating punches and body shots, pins tired opponents on the ropes.
+// - Slugger: plods forward and waits for one clean, heavy shot.
+// - Boxer-Puncher: boxes outside while the opponent is fresh, switches to
+//   fighting inside once they tire, get hurt or reach the ropes.
+function aiStyled(b, d, cfg, dt) {
+  const a = b.ai, st = STYLES[cfg.style];
+  a.t -= dt; a.cool -= dt; a.modeT -= dt; a.backT = (a.backT || 0) - dt;
+  if (cfg.style === 'puncher' && (a.modeT <= 0 || !a.plan)) {
+    // re-read the fight about once a second
+    const behind = b.points < d.points && G.timer < 10;
+    const inside = !b.shocked && b.stamina > 40 &&
+      (d.shocked || d.stamina < 50 || d.health < b.health - 15 || atRopes(d) || behind);
+    a.plan = inside ? st.inside : st.outside; a.modeT = 0.8 + Math.random() * 0.5;
+  }
+  const P = st.plan || a.plan;
+  const dist = (d.y - b.y) * b.face;
+  const handX = i => b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X;
+  const theirX = i => d.x - d.face * (i === 0 ? -1 : 1) * PUNCH_X;
+  const theyThrow = d.punches.findIndex(p => p.t >= 0 && p.t < EXT);
+  const theyOpen = d.punches.findIndex(p => p.t >= 0);
+  const aligned = Math.min(Math.abs(theirX(0) - b.x), Math.abs(theirX(1) - b.x)) < 12;
+  const hurt = d.shocked || d.stun > 0.05 || d.stamina < 30 || d.health < 25;
+  if (a.t <= 0) {
+    a.t = cfg.react * (0.8 + Math.random() * 0.4);
+    if (b.stamina < P.rest) a.mode = 'recover';
+    else if (a.mode === 'recover' && b.stamina < P.rest + 30 && !hurt) { /* keep recovering */ }
+    else a.mode = 'work';
+    // which hand, and aim it at the nose or (body shot) wide on a shoulder
+    const edge = chainEdge(b, b.lastHand);
+    if (edge) a.hand = b.lastHand;
+    else {
+      const need = i => d.x + b.face * (i === 0 ? -1 : 1) * PUNCH_X;
+      const score = i => Math.abs(need(i) - b.x) + 25 * chainCount(b, i);
+      a.hand = score(0) < score(1) ? 0 : 1;
+    }
+    const s = a.hand === 0 ? -1 : 1;
+    // a body shot lands wide of their guard glove, on the shoulder
+    let wide = 0;
+    if (a.bodyShot && !edge && G.time - (a.bodyT || 0) < 1.2) {
+      // the near shoulder, or the far one if the ropes are in the way
+      for (const side of b.x < d.x ? [-1, 1] : [1, -1]) {
+        const sx = d.x + side * 44 + b.face * s * PUNCH_X;
+        if (sx > 34 && sx < W - 34) { wide = side * 44; break; }
+      }
+    }
+    if (!wide) a.bodyShot = false;
+    a.aimX = d.x + wide;                                // where our glove should land
+    a.standX = a.aimX + b.face * s * PUNCH_X;           // where we stand for that
+    a.tx = a.standX + (Math.random() * 2 - 1) * cfg.aim;
+    let range = a.mode === 'recover' ? Math.max(P.range, 105) : P.range;
+    if (hurt && a.mode === 'work') range = Math.min(range, 66);   // everyone steps in on a hurt opponent
+    a.ty = d.y - b.face * range;
+    // counter: step in while their glove is out
+    if (theyOpen >= 0 && a.mode === 'work' && dist < 120 && P.back > 0) a.ty = d.y - b.face * Math.min(range, 72);
+    // slip a punch lined up on our head
+    if (theyThrow >= 0 && aligned && dist < 100 && Math.random() < P.sidestep) {
+      const side = b.x < W / 2 ? 1 : -1;
+      a.tx = b.x + side * 34; a.ty = b.y - b.face * (P.back > 0 ? 14 : 4);
+    }
+    // recovering: get off the line of fire
+    if (a.mode === 'recover' && aligned) a.tx = d.x + (b.x < d.x ? -55 : 55);
+    // out-fighters don't let themselves be trapped: slide along to open space
+    if (P.back > 0 && nearRopes(b, 70)) a.tx += (W / 2 - b.x) * 0.5;
+    a.push = wantPush(b, cfg);
+    if (a.push) { a.tx = a.standX; a.ty = d.y; }
+  }
+  let tx = a.tx, ty = a.ty;
+  // hit and move: back out of range right after throwing
+  if (a.backT > 0 && !a.push) ty = d.y - b.face * (P.range + 22);
+  // head movement while waiting for the next shot
+  if (P.weave && a.cool > 0.05 && !a.push) tx += Math.sin(G.time * 7) * P.weave;
+  let mx = tx - b.x, my = ty - b.y;
+  const l = Math.hypot(mx, my);
+  if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = avoidPush(b, mx, my));
+  moveBoxer(b, mx, my, dt);
+  if (tryChain(b, cfg)) return;
+  if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0) return;
+  if (dist < P.dmin || dist > P.dmax || b.stamina < (hurt ? P.reserve * 0.5 : P.reserve)) return;
+  const off = Math.abs(handX(a.hand) - a.aimX);
+  const counter = theyOpen >= 0;
+  if (off < P.tol + (counter ? 3 : 0) && Math.random() < cfg.aggr) {
+    if (throwPunch(b, a.hand)) {
+      a.cool = cfg.cool * P.coolK * (counter ? 0.6 : 0.8 + Math.random() * 0.5);
+      if (P.back) a.backT = P.back;
+      a.bodyShot = Math.random() < P.body;   // what the next shot goes for
+      a.bodyT = G.time;
+      a.t = Math.min(a.t, 0.05);          // re-plan quickly: next hand, next target
+    }
+  }
+}
+
 // ---------- Update ----------
 function update(dt) {
   G.time += dt;
@@ -701,7 +826,7 @@ function update(dt) {
   // stamina regen: faster with more health
   for (const b of boxers) {
     // shocked boxers recover at half speed and stay shocked until back to SHOCK_END
-    const rate = REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.shocked ? 0.5 : 1);
+    const rate = REGEN * traits(b).regen * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.shocked ? 0.5 : 1);
     b.stamina = Math.min(100, b.stamina + rate * dt);
     if (b.shocked && b.stamina >= SHOCK_END) b.shocked = false;
   }
@@ -738,7 +863,7 @@ function cn(b) { return b === red ? '<span class="red">RED (you)</span>' : '<spa
 function showTitle() {
   overlay.innerHTML = `<div class="card">
     <h1>🥊 TOP-DOWN BOXING</h1>
-    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 30-second rounds: 3 per fight, 12 at Champion level.</p>
+    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 30-second rounds: 3 per fight, 12 in the Champion fights.</p>
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
     <p>At zero stamina you're shocked: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
     <div class="row">
@@ -750,7 +875,12 @@ function showTitle() {
 const LEVELS = [
   { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
   { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
-  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true }] }
+  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true },
+    // champion fights against the four boxing styles (see STYLES)
+    { name: 'Out-Boxer',     diff: 'outboxer', rounds: 12, heal: true, referee: true },
+    { name: 'Swarmer',       diff: 'swarmer',  rounds: 12, heal: true, referee: true },
+    { name: 'Slugger',       diff: 'slugger',  rounds: 12, heal: true, referee: true },
+    { name: 'Boxer-Puncher', diff: 'puncher',  rounds: 12, heal: true, referee: true }] }
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
