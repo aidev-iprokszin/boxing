@@ -89,6 +89,7 @@ const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
 const SHOCK_END = 25;             // stamina a shocked boxer must recover to before punching again
 const PUSH_COST = 22;               // stamina per second while pushing the opponent away
+const COMBO_WINDOW = 1.0;           // landed hits within this many seconds of each other build a combo
 const CHAIN_WINDOW = 0.5;           // same arm again within this many seconds of the last throw = chained (a punch takes 0.32 s)
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
 const REGEN = 11;                   // stamina per second at full health
@@ -349,7 +350,7 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.trapHits = []; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.trapHits = []; b.combo = 0; b.lastLand = -9; }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -386,6 +387,13 @@ function applyHit(att, def, kind, f, at) {
   const toStamina = def.shocked ? 0 : Math.min(st, Math.max(0, def.stamina));
   def.stamina -= toStamina; def.health -= hp + (st - toStamina);
   if (def.stamina <= 0 && !def.shocked) { def.stamina = 0; def.shocked = true; addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1); }
+  // Combo: consecutive landed head/body hits; a block, a miss or getting hit breaks it
+  if (kind === 'glove') att.combo = 0;
+  else {
+    att.combo = G.time - att.lastLand < COMBO_WINDOW ? att.combo + 1 : 1;
+    att.lastLand = G.time; def.combo = 0;
+    if (att.combo >= 2) addFx(at.x, at.y - 22, 'COMBO x' + att.combo, att === red ? '#ff8a5c' : '#7fc4ff', 0.85 + Math.min(att.combo, 6) * 0.08);
+  }
   if (kind === 'head') {
     att.points++; att.totalPoints++;
     def.stun = 0.18 + 0.3 * f; def.flash = 0.25;
@@ -409,7 +417,7 @@ function updatePunches(b, dt) {
     const p = b.punches[i];
     if (p.t < 0) continue;
     p.t += dt;
-    if (p.t >= EXT + RET) { p.t = -1; continue; }
+    if (p.t >= EXT + RET) { if (!p.hit) b.combo = 0; p.t = -1; continue; }
     if (p.hit || p.t >= EXT) continue;
     const prog = punchProgress(p);
     if (prog < 0.25) continue;
