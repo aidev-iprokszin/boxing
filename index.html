@@ -126,10 +126,25 @@ const STYLES = {
     outside: { range: 84, tol: 6, dmin: 60, dmax: 92, coolK: 1, reserve: 24, rest: 30, sidestep: 0.7, weave: 0, body: 0, back: 0.3 },
     inside:  { range: 62, tol: 8, dmin: 40, dmax: 85, coolK: 0.7, reserve: 14, rest: 22, sidestep: 0.45, weave: 8, body: 0.2, back: 0 } }
 };
-for (const k in STYLES) DIFF[k] = { ...DIFF.pro, tactical: false, style: k };
+// Champion versions use Champion reflexes. '<style>-easy' / '<style>-medium'
+// are the same styles at Easy / Medium: slower reflexes and aim, they slip and
+// counter less often (skill), punch at a slower tempo, and their stamina and
+// footwork perks are toned down (edge); punching power stays the style's own.
+// Tuned with AI-vs-AI sims so each sits between its level and the next one up.
+// tempo is per style: x gap between punches (Out-Boxer and Slugger already have their own rhythm)
+const TIERS = {
+  easy:   { react: 0.5, aim: 15, skill: 0.2, edge: 0.5,  tempo: { outboxer: 1, swarmer: 1.4, slugger: 1,   puncher: 1.3 } },
+  medium: { react: 0.3, aim: 10, skill: 0.4, edge: 0.75, tempo: { outboxer: 1, swarmer: 2, slugger: 1.25, puncher: 1.7 } }
+};
+const toned = (st, edge) => ({ power: st.power,
+  cost: 1 + (st.cost - 1) * edge, speed: 1 + (st.speed - 1) * edge, regen: 1 + (st.regen - 1) * edge });
+for (const k in STYLES) {
+  DIFF[k] = { ...DIFF.pro, tactical: false, style: k, traits: STYLES[k] };
+  for (const t in TIERS) DIFF[k + '-' + t] = { ...DIFF[t], ...TIERS[t], tempo: TIERS[t].tempo[k], style: k, traits: toned(STYLES[k], TIERS[t].edge) };
+}
 // a computer boxer's body traits (the human always has the plain ones)
 const NO_TRAITS = { power: 1, cost: 1, speed: 1, regen: 1 };
-const traits = b => (b.isAI && STYLES[DIFF[b.ai.diff || G.diff].style]) || NO_TRAITS;
+const traits = b => (b.isAI && DIFF[b.ai.diff || G.diff].traits) || NO_TRAITS;
 
 // ---------- Setup ----------
 const cvs = document.getElementById('game');
@@ -675,7 +690,10 @@ function aiStyled(b, d, cfg, dt) {
       (d.shocked || d.stamina < 50 || d.health < b.health - 15 || atRopes(d) || behind);
     a.plan = inside ? st.inside : st.outside; a.modeT = 0.8 + Math.random() * 0.5;
   }
-  const P = st.plan || a.plan;
+  const P = st.plan || a.plan, skill = cfg.skill || 1;  // lower levels slip and counter less often
+  // lower levels also manage stamina like their level: back off earlier, keep more in reserve
+  const rest = skill < 1 ? Math.max(P.rest, cfg.rest - 5) : P.rest;
+  const reserve = skill < 1 ? Math.max(P.reserve, cfg.rest - 15) : P.reserve;
   const dist = (d.y - b.y) * b.face;
   const handX = i => b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X;
   const theirX = i => d.x - d.face * (i === 0 ? -1 : 1) * PUNCH_X;
@@ -685,8 +703,8 @@ function aiStyled(b, d, cfg, dt) {
   const hurt = d.shocked || d.stun > 0.05 || d.stamina < 30 || d.health < 25;
   if (a.t <= 0) {
     a.t = cfg.react * (0.8 + Math.random() * 0.4);
-    if (b.stamina < P.rest) a.mode = 'recover';
-    else if (a.mode === 'recover' && b.stamina < P.rest + 30 && !hurt) { /* keep recovering */ }
+    if (b.stamina < rest) a.mode = 'recover';
+    else if (a.mode === 'recover' && b.stamina < rest + 30 && !hurt) { /* keep recovering */ }
     else a.mode = 'work';
     // which hand, and aim it at the nose or (body shot) wide on a shoulder
     const edge = chainEdge(b, b.lastHand);
@@ -714,9 +732,9 @@ function aiStyled(b, d, cfg, dt) {
     if (hurt && a.mode === 'work') range = Math.min(range, 66);   // everyone steps in on a hurt opponent
     a.ty = d.y - b.face * range;
     // counter: step in while their glove is out
-    if (theyOpen >= 0 && a.mode === 'work' && dist < 120 && P.back > 0) a.ty = d.y - b.face * Math.min(range, 72);
+    if (theyOpen >= 0 && a.mode === 'work' && dist < 120 && P.back > 0 && Math.random() < skill) a.ty = d.y - b.face * Math.min(range, 72);
     // slip a punch lined up on our head
-    if (theyThrow >= 0 && aligned && dist < 100 && Math.random() < P.sidestep) {
+    if (theyThrow >= 0 && aligned && dist < 100 && Math.random() < P.sidestep * skill) {
       const side = b.x < W / 2 ? 1 : -1;
       a.tx = b.x + side * 34; a.ty = b.y - b.face * (P.back > 0 ? 14 : 4);
     }
@@ -739,12 +757,14 @@ function aiStyled(b, d, cfg, dt) {
   moveBoxer(b, mx, my, dt);
   if (tryChain(b, cfg)) return;
   if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0) return;
-  if (dist < P.dmin || dist > P.dmax || b.stamina < (hurt ? P.reserve * 0.5 : P.reserve)) return;
+  if (dist < P.dmin || dist > P.dmax || b.stamina < (hurt ? reserve * 0.5 : reserve)) return;
   const off = Math.abs(handX(a.hand) - a.aimX);
   const counter = theyOpen >= 0;
-  if (off < P.tol + (counter ? 3 : 0) && Math.random() < cfg.aggr) {
+  // sloppier (lower level) boxers settle for less well lined-up shots
+  if (off < P.tol + (cfg.aim - 2) + (counter ? 3 : 0) && Math.random() < cfg.aggr) {
     if (throwPunch(b, a.hand)) {
-      a.cool = cfg.cool * P.coolK * (counter ? 0.6 : 0.8 + Math.random() * 0.5);
+      // style sets the rhythm, the level adds its own extra hesitation
+      a.cool = (DIFF.pro.cool * P.coolK + cfg.cool - DIFF.pro.cool) * (cfg.tempo || 1) * (counter ? 0.6 : 0.8 + Math.random() * 0.5);
       if (P.back) a.backT = P.back;
       a.bodyShot = Math.random() < P.body;   // what the next shot goes for
       a.bodyT = G.time;
@@ -873,8 +893,12 @@ function showTitle() {
 }
 // Levels, grouped in three columns by difficulty. Add new fights to a column's list.
 const LEVELS = [
-  { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
-  { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
+  { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' },
+    { name: 'Out-Boxer', diff: 'outboxer-easy' }, { name: 'Swarmer', diff: 'swarmer-easy' },
+    { name: 'Slugger', diff: 'slugger-easy' }, { name: 'Boxer-Puncher', diff: 'puncher-easy' }] },
+  { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' },
+    { name: 'Out-Boxer', diff: 'outboxer-medium' }, { name: 'Swarmer', diff: 'swarmer-medium' },
+    { name: 'Slugger', diff: 'slugger-medium' }, { name: 'Boxer-Puncher', diff: 'puncher-medium' }] },
   { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true },
     // champion fights against the four boxing styles (see STYLES)
     { name: 'Out-Boxer',     diff: 'outboxer', rounds: 12, heal: true, referee: true },
