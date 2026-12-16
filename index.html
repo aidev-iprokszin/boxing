@@ -308,7 +308,8 @@ function drawRef() {
 // Break: 3+ hits in 4 s on a boxer at the ropes -> referee walks in, calls BREAK!
 // and sends both boxers back to the middle of the ring. The clock stops meanwhile.
 const TRAP_HITS = 3, TRAP_WINDOW = 4, ROPE_ZONE = 55;
-const atRopes = b => b.x < ROPE_ZONE || b.x > W - ROPE_ZONE || b.y < ROPE_ZONE || b.y > H - ROPE_ZONE;
+const nearRopes = (b, m) => b.x < m || b.x > W - m || b.y < m || b.y > H - m;
+const atRopes = b => nearRopes(b, ROPE_ZONE);
 function startBreak() {
   G.state = 'break'; G.breakT = 0;
   for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; b.shocked = false; }
@@ -451,12 +452,33 @@ function moveBoxer(b, mx, my, dt) {
   b.y = Math.max(30, Math.min(H - 30, b.y));
 }
 
-// AIs don't walk into the opponent's body: pushing costs a lot of stamina
+// AIs only walk into the opponent's body when pushing pays off (it costs a lot of stamina)
 function avoidPush(b, mx, my) {
+  if (b.ai.push) return { mx, my };
   const d = opp(b), dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1;
   const into = (mx * dx + my * dy) / dd;
   if (dd < MIN_DIST + 6 && into > 0) { mx -= into * dx / dd; my -= into * dy / dd; }
   return { mx, my };
+}
+
+// When is a push worth its stamina?
+// - shove back when they are pinning us against the ropes
+// - drive a worn-out opponent (shocked or nearly empty, so they can't push back)
+//   onto the ropes, where they can't back away from our punches
+// Stronger AIs spot these chances more often. Once started, a push carries on
+// until it has done its job or our own stamina runs down to a safe reserve.
+function wantPush(b, cfg) {
+  const d = opp(b), a = b.ai;
+  const keep = a.push ? 35 : 45;
+  if (b.shocked || b.stun > 0 || b.stamina < keep) return false;
+  const dd = Math.hypot(d.x - b.x, d.y - b.y);
+  const chance = a.push ? 1 : 0.25 + 0.75 * cfg.aggr;
+  // being shoved towards the ropes behind us: hold our ground
+  if (dd < MIN_DIST + 20 && d.pushT > 0 && nearRopes(b, ROPE_ZONE + 35)) return Math.random() < chance;
+  // they're running on empty: chase them down and pin them on the ropes
+  const weak = d.shocked || d.stamina < 30;
+  if (weak && dd < 140 && !atRopes(d) && b.stamina > d.stamina + 25) return Math.random() < chance;
+  return false;
 }
 
 // ---------- AI ----------
@@ -482,6 +504,8 @@ function aiThink(b, dt) {
     const range = a.mode === 'retreat' ? 150 : a.mode === 'circle' ? 85 : 64 + Math.random() * 8;
     a.ty = d.y - b.face * range;
     if (a.mode === 'circle') a.tx = d.x + a.circ * 60;
+    a.push = wantPush(b, cfg);
+    if (a.push) a.ty = d.y;  // walk straight into them, glove still lined up
   }
   let mx = a.tx - b.x, my = a.ty - b.y;
   // keep inside ring when retreating: slide sideways instead
@@ -541,6 +565,8 @@ function aiTactical(b, d, cfg, dt) {
       a.tx = b.x + side * 34; a.ty = b.y - b.face * 12;
     }
     if (a.mode === 'recover' && aligned) a.tx = d.x + (b.x < d.x ? -55 : 55);
+    a.push = wantPush(b, cfg);
+    if (a.push) { a.tx = need(a.hand); a.ty = d.y; }  // walk straight into them, glove still lined up
   }
   let mx = a.tx - b.x, my = a.ty - b.y;
   const l = Math.hypot(mx, my);
