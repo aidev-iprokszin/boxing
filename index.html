@@ -991,18 +991,12 @@ function recordMatch() {
   const s = loadStats(), w = matchWinner(), r = G.result;
   s.fights++;
   if (w === red) s.wins++; else if (w === blue) s.losses++; else s.draws++;
-  const lv = s.levels[levelKey(G.level)] = s.levels[levelKey(G.level)] || { played: 0, wins: 0, best: null };
+  const lv = s.levels[levelKey(G.level)] = s.levels[levelKey(G.level)] || { played: 0, wins: 0 };
   lv.played++;
   if (w === red) lv.wins++;
   if (w === red && r.how === 'ko') {
     const t = Math.round(G.fightTime);
     if (!s.fastestKO || t < s.fastestKO.t) s.fastestKO = { t, round: r.round, col: G.level.col, name: G.level.name };
-  }
-  // best win on points: most rounds won over the CPU, then most face hits over the CPU
-  if (w === red && r.how !== 'ko') {
-    const res = { rw: red.rounds, rl: blue.rounds, pw: red.totalPoints, pl: blue.totalPoints };
-    const b = lv.best, m = x => [x.rw - x.rl, x.pw - x.pl];
-    if (!b || m(res)[0] > m(b)[0] || (m(res)[0] === m(b)[0] && m(res)[1] > m(b)[1])) lv.best = res;
   }
   saveStats(s);
 }
@@ -1014,8 +1008,7 @@ function showStats() {
     const lv = s.levels[c.col + '|' + l.name];
     if (!lv) return;
     const name = l.name === c.col ? l.name : c.col + ' · ' + l.name;
-    const best = lv.best ? `${lv.best.rw}–${lv.best.rl} <span style="color:#9a9db8">(${lv.best.pw}–${lv.best.pl})</span>` : '–';
-    rows.push(`<tr><td><i style="background:${c.color}"></i>${name}</td><td>${lv.wins}/${lv.played}</td><td>${best}</td></tr>`);
+    rows.push(`<tr><td><i style="background:${c.color}"></i>${name}</td><td>${lv.wins}/${lv.played}</td></tr>`);
   }));
   const bal = s.wins - s.losses;
   overlay.innerHTML = `<div class="card stats"><h2>Stats</h2>
@@ -1026,8 +1019,7 @@ function showStats() {
       <div class="tile" style="grid-column: span 2"><b>${ko ? fmtTime(ko.t) : '–'}</b><span class="lab">Fastest KO</span>
         ${ko ? `<small>Round ${ko.round} · ${ko.name === ko.col ? ko.name : ko.col + ' · ' + ko.name}</small>` : ''}</div>
     </div>
-    ${rows.length ? `<table class="lvl"><tr><th>Level</th><th>Won</th><th>Best on points</th></tr>${rows.join('')}</table>
-      <p style="font-size:11px;margin-top:8px">Best on points: rounds won – lost (face hits).</p>`
+    ${rows.length ? `<table class="lvl"><tr><th>Level</th><th>Won</th></tr>${rows.join('')}</table>`
       : '<p>No fights yet. Pick one under Choose your Fight.</p>'}
     <div class="row"><button id="backBtn" class="alt">Back</button></div></div>`;
   document.getElementById('backBtn').onclick = showTitle;
