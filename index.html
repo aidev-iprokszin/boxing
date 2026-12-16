@@ -49,6 +49,18 @@
   #overlay .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
   #overlay .col { display: flex; flex-direction: column; gap: 8px; background: #22253a; border-radius: 12px; padding: 10px 6px; }
   #overlay .col button { flex: 1; min-width: 0; padding: 12px 2px; font-size: clamp(12px, 3.6vw, 15px); }
+  #overlay .row.split { justify-content: space-between; }
+  #overlay .card.stats { background: #000; max-height: 100%; overflow-y: auto; }
+  #overlay .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+  #overlay .tile { background: #15161f; border-radius: 12px; padding: 8px 6px; }
+  #overlay .tile b { display: block; font-size: 24px; font-weight: 900; }
+  #overlay .tile .lab { display: block; font-size: 12px; color: #9a9db8; }
+  #overlay .tile small { display: block; font-size: 11px; color: #9a9db8; margin-top: 2px; }
+  #overlay .lvl { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+  #overlay .lvl th { font-size: 11px; color: #9a9db8; font-weight: 600; padding: 4px; border-bottom: 1px solid #2a2c3c; }
+  #overlay .lvl td { padding: 6px 4px; border-bottom: 1px solid #1d1f2b; color: #e6e7f2; }
+  #overlay .lvl td:last-child, #overlay .lvl th:last-child { text-align: right; }
+  #overlay .lvl i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
   #overlay .score { font-size: 40px; font-weight: 900; margin: 4px 0 8px; }
   .red { color: #ff5a5a; } .blue { color: #5aa8ff; }
   #pauseBtn { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 40px; height: 22px;
@@ -413,7 +425,7 @@ function resetPositions() {
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
-  G.round = 1; G.fx = [];
+  G.round = 1; G.fx = []; G.fightTime = 0;
   startRound();
 }
 function startRound() {
@@ -904,6 +916,7 @@ function update(dt) {
 function endRound(how, winner, loser) {
   G.state = 'roundEnd'; G.msgT = 2.2; sound('bell');
   if (winner) winner.rounds++;
+  G.fightTime = (G.fightTime || 0) + (ROUND_TIME - G.timer);
   G.result = { how, winner, loser, round: G.round };
   const matchOver = how === 'ko' || G.round >= rounds();
   G.result.matchOver = matchOver;
@@ -912,7 +925,7 @@ function endRound(how, winner, loser) {
 }
 
 function nextAfterRound() {
-  if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) showMatchCard(); return; }
+  if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) { recordMatch(); showMatchCard(); } return; }
   // Champion: health doubles between rounds (never above 100)
   if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 2);
   G.round++; startRound();
@@ -926,10 +939,12 @@ function showTitle() {
     <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 30-second rounds: 3 in Rookie fights, 6 in Trained fights, 12 in Champion fights.</p>
     <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point. A clean face shot lands on the <b>eye</b> (they back off for a second), the <b>nose</b> (same, double damage) or the <b>chin</b> (shocked for 2 seconds).</p>
     <p>At zero stamina you're shocked: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
-    <div class="row">
+    <div class="row split">
       <button id="chooseBtn">Choose your Fight</button>
+      <button id="statsBtn" class="alt">Stats</button>
     </div></div>`;
   document.getElementById('chooseBtn').onclick = () => { audio(); showLevels(); };
+  document.getElementById('statsBtn').onclick = () => { audio(); showStats(); };
 }
 // Levels, grouped in three columns by difficulty. Add new fights to a column's list.
 const LEVELS = [
@@ -958,6 +973,65 @@ function showLevels() {
   });
   document.getElementById('backBtn').onclick = showTitle;
 }
+// ---------- Stats (saved on this device) ----------
+const STATS_KEY = 'topdownBoxingStats';
+let memStats = null;   // fallback when the browser blocks storage
+function loadStats() {
+  let s = memStats;
+  try { const raw = localStorage.getItem(STATS_KEY); if (raw) s = JSON.parse(raw); } catch (e) {}
+  return Object.assign({ fights: 0, wins: 0, losses: 0, draws: 0, fastestKO: null, levels: {} }, s || {});
+}
+function saveStats(s) {
+  memStats = s;
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch (e) {}
+}
+const levelKey = l => l.col + '|' + l.name;
+function recordMatch() {
+  if (!G.level) return;
+  const s = loadStats(), w = matchWinner(), r = G.result;
+  s.fights++;
+  if (w === red) s.wins++; else if (w === blue) s.losses++; else s.draws++;
+  const lv = s.levels[levelKey(G.level)] = s.levels[levelKey(G.level)] || { played: 0, wins: 0, best: null };
+  lv.played++;
+  if (w === red) lv.wins++;
+  if (w === red && r.how === 'ko') {
+    const t = Math.round(G.fightTime);
+    if (!s.fastestKO || t < s.fastestKO.t) s.fastestKO = { t, round: r.round, col: G.level.col, name: G.level.name };
+  }
+  // best win on points: most rounds won over the CPU, then most face hits over the CPU
+  if (w === red && r.how !== 'ko') {
+    const res = { rw: red.rounds, rl: blue.rounds, pw: red.totalPoints, pl: blue.totalPoints };
+    const b = lv.best, m = x => [x.rw - x.rl, x.pw - x.pl];
+    if (!b || m(res)[0] > m(b)[0] || (m(res)[0] === m(b)[0] && m(res)[1] > m(b)[1])) lv.best = res;
+  }
+  saveStats(s);
+}
+function fmtTime(t) { return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+function showStats() {
+  const s = loadStats(), ko = s.fastestKO;
+  const rows = [];
+  LEVELS.forEach(c => c.levels.forEach(l => {
+    const lv = s.levels[c.col + '|' + l.name];
+    if (!lv) return;
+    const name = l.name === c.col ? l.name : c.col + ' · ' + l.name;
+    const best = lv.best ? `${lv.best.rw}–${lv.best.rl} <span style="color:#9a9db8">(${lv.best.pw}–${lv.best.pl})</span>` : '–';
+    rows.push(`<tr><td><i style="background:${c.color}"></i>${name}</td><td>${lv.wins}/${lv.played}</td><td>${best}</td></tr>`);
+  }));
+  const bal = s.wins - s.losses;
+  overlay.innerHTML = `<div class="card stats"><h2>Stats</h2>
+    <div class="tiles">
+      <div class="tile"><b>${s.fights}</b><span class="lab">Matches fought</span></div>
+      <div class="tile"><b><span class="red">${s.wins}</span> – <span class="blue">${s.losses}</span></b><span class="lab">Wins – Losses</span>
+        <small>Balance ${bal > 0 ? '+' : ''}${bal}${s.draws ? ' · ' + s.draws + ' draw' + (s.draws > 1 ? 's' : '') : ''}</small></div>
+      <div class="tile" style="grid-column: span 2"><b>${ko ? fmtTime(ko.t) : '–'}</b><span class="lab">Fastest KO</span>
+        ${ko ? `<small>Round ${ko.round} · ${ko.name === ko.col ? ko.name : ko.col + ' · ' + ko.name}</small>` : ''}</div>
+    </div>
+    ${rows.length ? `<table class="lvl"><tr><th>Level</th><th>Won</th><th>Best on points</th></tr>${rows.join('')}</table>
+      <p style="font-size:11px;margin-top:8px">Best on points: rounds won – lost (face hits).</p>`
+      : '<p>No fights yet. Pick one under Choose your Fight.</p>'}
+    <div class="row"><button id="backBtn" class="alt">Back</button></div></div>`;
+  document.getElementById('backBtn').onclick = showTitle;
+}
 function showRoundCard() {
   const r = G.result;
   let head;
@@ -970,12 +1044,15 @@ function showRoundCard() {
     <div class="row"><button id="nextBtn">${r.matchOver ? 'See result' : 'Next round'}</button></div></div>`;
   document.getElementById('nextBtn').onclick = () => { audio(); nextAfterRound(); };
 }
-function showMatchCard() {
+function matchWinner() {
   const r = G.result;
-  let w = null;
-  if (r.how === 'ko') w = r.winner;
-  else if (red.rounds !== blue.rounds) w = red.rounds > blue.rounds ? red : blue;
-  else if (red.totalPoints !== blue.totalPoints) w = red.totalPoints > blue.totalPoints ? red : blue;
+  if (r.how === 'ko') return r.winner;
+  if (red.rounds !== blue.rounds) return red.rounds > blue.rounds ? red : blue;
+  if (red.totalPoints !== blue.totalPoints) return red.totalPoints > blue.totalPoints ? red : blue;
+  return null;
+}
+function showMatchCard() {
+  const r = G.result, w = matchWinner();
   const title = w === red ? '🏆 YOU WIN!' : w === blue ? 'CPU wins' : 'Draw!';
   overlay.innerHTML = `<div class="card"><h1>${title}</h1>
     <p>${r.how === 'ko' ? 'By knockout in round ' + r.round : 'On points after ' + rounds() + ' rounds'}</p>
