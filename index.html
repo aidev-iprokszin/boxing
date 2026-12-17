@@ -133,9 +133,10 @@ function pickZone() {
 const DIFF = {
   // chain: how often the AI seizes a same-hand follow-up when it gives an edge
   easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45, chain: 0.15 },
-  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40, chain: 0.4 },
+  // ropes: how often the AI notices it is being backed onto the ropes and slides out (ropeCraft)
+  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40, chain: 0.4, ropes: 0.6 },
   hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35, chain: 0.7 },
-  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, tactical: true }
+  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, ropes: 0.9, tactical: true }
 };
 // Champion-level opponents with a boxing style (same reflexes and aim as Champion).
 // Body traits: power = damage of their hits, cost = stamina per punch,
@@ -174,6 +175,9 @@ for (const k in STYLES) {
   DIFF[k] = { ...DIFF.pro, tactical: false, style: k, traits: STYLES[k] };
   for (const t in TIERS) DIFF[k + '-' + t] = { ...DIFF[t], ...TIERS[t], tempo: TIERS[t].tempo[k], style: k, traits: toned(STYLES[k], TIERS[t].edge) };
 }
+// The Champion Out-Boxer keeps its own way off the ropes (aiStyled). Sims: the
+// extra rope escape pulled it out of its long range and it lost most fights.
+DIFF.outboxer.ropes = 0;
 // a computer boxer's body traits (the human always has the plain ones)
 const NO_TRAITS = { power: 1, cost: 1, speed: 1, regen: 1 };
 const traits = b => (b.isAI && DIFF[b.ai.diff || G.diff].traits) || NO_TRAITS;
@@ -615,11 +619,60 @@ function wantPush(b, cfg) {
   const dd = Math.hypot(d.x - b.x, d.y - b.y);
   const chance = a.push ? 1 : 0.25 + 0.75 * cfg.aggr;
   // being shoved towards the ropes behind us: hold our ground
-  if (dd < MIN_DIST + 20 && d.pushT > 0 && nearRopes(b, ROPE_ZONE + 35)) return Math.random() < chance;
+  // (ring-wise AIs slide out sideways instead, unless cornered: see ropeCraft)
+  if (dd < MIN_DIST + 20 && d.pushT > 0 && nearRopes(b, ROPE_ZONE + 35) && !(cfg.ropes && ropeSide(b, d))) return Math.random() < chance;
   // they're running on empty: chase them down and pin them on the ropes
   const weak = d.shocked || d.stamina < 30;
   if (weak && dd < 140 && !atRopes(d) && b.stamina > d.stamina + 25) return Math.random() < chance;
   return false;
+}
+
+// Trained and Champion AIs don't let themselves be backed onto the ropes.
+// When the ropes are close behind them and the opponent is close and coming
+// forward (walking in, pushing, or we are backing off), they stop stepping
+// straight back and slide sideways towards open ring instead, and Champion-
+// quick ones may hop out. Cornered: head for the middle. Being shoved: pivot
+// off the push sideways rather than shove back (that costs a lot of stamina).
+const ROPE_ROOM = 75;                 // start sliding out with this much room left behind
+const roomBehind = b => b.face > 0 ? b.y - 30 : H - 30 - b.y;
+// which way to slide out (-1 left, 1 right), or 0 when boxed in on both sides
+function ropeSide(b, d) {
+  const left = b.x - 30, right = W - 30 - b.x;
+  if (left < 50 && right < 50) return 0;
+  if (left < 50) return 1;
+  if (right < 50) return -1;
+  if (Math.abs(b.x - d.x) > 6) return Math.sign(b.x - d.x);   // step off their line
+  return left > right ? -1 : 1;
+}
+function ropeCraft(b, d, cfg, mx, my, dt) {
+  const a = b.ai;
+  a.ropeT = (a.ropeT || 0) - dt;
+  if (a.ropeT <= 0) { a.ropeT = 0.4; a.ropeGo = Math.random() < (cfg.ropes || 0); }
+  if (!cfg.ropes || !a.ropeGo || a.push) return { mx, my };
+  const room = roomBehind(b), dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1;
+  if (room > ROPE_ROOM || dd > 130 || (d.y - b.y) * b.face < 0) return { mx, my };
+  const closing = ((d.vx || 0) * -dx + (d.vy || 0) * -dy) / dd > 15;
+  const backing = my * -b.face > 0.2;
+  if (!(d.pushT > 0 || closing || backing)) return { mx, my };
+  const u = Math.min(1, (ROPE_ROOM - room) / 45);       // how urgent: 0 far off .. 1 on the ropes
+  if (!(d.pushT > 0 || closing)) {                       // just us stepping back: stop short of the ropes
+    my *= 1 - u;
+    return { mx, my };
+  }
+  let sx = ropeSide(b, d);
+  if (!sx) sx = Math.sign(W / 2 - b.x) || 1;             // cornered: out towards the middle
+  if (dd < 85 && u > 0.4) {
+    // they're on top of us: pivot past their shoulder, so they end up on the ropes
+    mx = sx; my = b.face * 0.7;
+  } else {
+    if (my * -b.face > 0) my *= 1 - u;                   // no more straight steps back
+    mx = mx * (1 - u) + sx * Math.max(u, 0.6);
+  }
+  const l = Math.hypot(mx, my);
+  if (l > 1) { mx /= l; my /= l; }
+  // hop out past them when it's tight
+  if (u > 0.6 && dd < 85 && b.stamina >= 40 && Math.random() < dt * 2 * cfg.ropes * (0.15 / cfg.react)) leap(b, sx, b.face * 0.6);
+  return { mx, my };
 }
 
 // Same-hand chains cost extra stamina, but the hand that just threw is already
@@ -685,6 +738,7 @@ function aiThink(b, dt) {
   // keep inside ring when retreating: slide sideways instead
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
   ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   // decide to punch
@@ -763,6 +817,7 @@ function aiTactical(b, d, cfg, dt) {
   let mx = a.tx - b.x, my = a.ty - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
   ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   if (tryChain(b, cfg)) return;
@@ -859,6 +914,7 @@ function aiStyled(b, d, cfg, dt) {
   let mx = tx - b.x, my = ty - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
   ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   if (tryChain(b, cfg)) return;
