@@ -107,8 +107,8 @@ const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of
 const REGEN = 11;                   // stamina per second at full health
 const FX = {
   glove: { st: 1.5, hp: 0 },      // glove hits never hurt health, only stamina
-  body:  { st: 3,   hp: 0.5 },
-  head:  { st: 3,   hp: 0.5, stF: 8, hpF: 2.25 }  // + factor * closeness to nose (health damage halved 2026-12-16)
+  body:  { st: 3,   hp: 0.25 },
+  head:  { st: 3,   hp: 0.25, stF: 8, hpF: 1.125 }  // + factor * closeness to nose (health damage quartered from the original, 2026-12-17)
 };
 // Clean face shots (closeness to the nose above FACE_F) land on the eye, nose or chin.
 // Eye: the hit boxer flees for 1 s (you: blurred view with red edges). Nose: the same,
