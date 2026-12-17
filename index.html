@@ -104,6 +104,10 @@ const PUSH_COST = 22;               // stamina per second while pushing the oppo
 const COMBO_WINDOW = 1.0;           // landed hits within this many seconds of each other build a combo
 const CHAIN_WINDOW = 0.5;           // same arm again within this many seconds of the last throw = chained (a punch takes 0.32 s)
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
+const LEAP_COST = 12;                // stamina for a leap (double-tap a direction)
+const LEAP_DIST = 48, LEAP_TIME = 0.2; // how far and how long a leap carries the boxer
+const LEAP_COOL = 0.45;             // seconds before the next leap
+const TAP_WINDOW = 0.3;             // second tap of the same direction within this = leap
 const REGEN = 11;                   // stamina per second at full health
 const FX = {
   glove: { st: 1.5, hp: 0.3 },
@@ -226,23 +230,32 @@ function sound(kind, strength = 1) {
 function buzz(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
 
 // ---------- Input ----------
-const input = { dx: 0, dy: 0, punch: [false, false] };
+const input = { dx: 0, dy: 0, punch: [false, false], leap: null };
 const keys = {};
 const dpad = document.getElementById('dpad');
 const arrows = { up: dpad.querySelector('.up'), down: dpad.querySelector('.down'),
                  left: dpad.querySelector('.left'), right: dpad.querySelector('.right') };
 const knob = dpad.querySelector('.knob');
 let dpadPointer = null, touchDir = { x: 0, y: 0 };
+// double-tap detection: the same direction started twice within TAP_WINDOW queues a leap
+let lastTap = { key: '', t: -9 }, leapQueued = null;
+function tapDir(key, dir) {
+  const now = performance.now() / 1000;
+  if (key === lastTap.key && now - lastTap.t < TAP_WINDOW) { leapQueued = dir; lastTap = { key: '', t: -9 }; }
+  else lastTap = { key, t: now };
+}
 
 function dpadUpdate(e) {
   const r = dpad.getBoundingClientRect();
   let x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
   const d = Math.hypot(x, y);
+  const was = touchDir.x || touchDir.y;
   if (d < 14) { touchDir = { x: 0, y: 0 }; }
   else {
     // snap to 8 directions
     const a = Math.round(Math.atan2(y, x) / (Math.PI / 4)) * (Math.PI / 4);
     touchDir = { x: Math.round(Math.cos(a) * 1000) / 1000, y: Math.round(Math.sin(a) * 1000) / 1000 };
+    if (!was) tapDir('t' + Math.round(a / (Math.PI / 4)), { ...touchDir });
   }
   const k = Math.min(d, 50) / (d || 1);
   knob.style.transform = `translate(${x * k}px, ${y * k}px)`;
@@ -261,11 +274,15 @@ pbtns.forEach((b, i) => {
   const up = () => b.classList.remove('on');
   b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
 });
+const KEY_DIRS = { ArrowLeft: ['l', { x: -1, y: 0 }], KeyA: ['l', { x: -1, y: 0 }], ArrowRight: ['r', { x: 1, y: 0 }], KeyD: ['r', { x: 1, y: 0 }],
+  ArrowUp: ['u', { x: 0, y: -1 }], KeyW: ['u', { x: 0, y: -1 }], ArrowDown: ['d', { x: 0, y: 1 }], KeyS: ['d', { x: 0, y: 1 }] };
 window.addEventListener('keydown', e => {
   audio();
   if (keys[e.code]) return; keys[e.code] = true;
   if (e.code === 'KeyZ' || e.code === 'KeyJ' || e.code === 'KeyQ') punchQueued[0] = true;
   if (e.code === 'KeyX' || e.code === 'KeyK' || e.code === 'KeyE') punchQueued[1] = true;
+  const kd = KEY_DIRS[e.code];
+  if (kd) tapDir(kd[0], kd[1]);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -282,6 +299,8 @@ function readInput() {
   arrows.left.classList.toggle('on', x < -0.3); arrows.right.classList.toggle('on', x > 0.3);
   input.punch = [punchQueued[0], punchQueued[1]];
   punchQueued[0] = punchQueued[1] = false;
+  // leap the way the stick/keys point now (so a held direction + double tap gives a diagonal)
+  input.leap = leapQueued && (l > 0.1 ? { x, y } : leapQueued); leapQueued = null;
 }
 
 // ---------- Boxers ----------
@@ -382,7 +401,7 @@ const nearRopes = (b, m) => b.x < m || b.x > W - m || b.y < m || b.y > H - m;
 const atRopes = b => nearRopes(b, ROPE_ZONE);
 function startBreak() {
   G.state = 'break'; G.breakT = 0;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; b.shocked = false; b.shockT = 0; b.dazeT = 0; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.leapT = 0; }
   // the boxer facing up ends below the centre, the other above
   const up = red.face === -1 ? red : blue, down = opp(up);
   up.to = { x: W / 2, y: H / 2 + 58 }; down.to = { x: W / 2, y: H / 2 - 58 };
@@ -420,7 +439,7 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.blurT = 0; b.trapHits = []; b.combo = 0; b.lastLand = -9;
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.blurT = 0; b.trapHits = []; b.combo = 0; b.lastLand = -9; b.leapT = 0; b.leapCool = 0;
     Object.assign(b.ai, { t: 0, cool: 0, mode: 'press', modeT: 0, backT: 0, bodyShot: false, plan: null, push: false }); }
 }
 function newMatch() {
@@ -529,7 +548,42 @@ function updatePunches(b, dt) {
   }
 }
 
+// Leap: a quick hop in a direction for LEAP_COST stamina
+function canLeap(b) {
+  return !b.leapT && !(b.leapCool > 0) && b.stamina >= LEAP_COST && !b.shocked && !(b.stun > 0);
+}
+function leap(b, x, y) {
+  const l = Math.hypot(x, y);
+  if (l < 0.1 || !canLeap(b)) return false;
+  b.stamina -= LEAP_COST; b.leapT = LEAP_TIME; b.leapCool = LEAP_COOL; b.leapDir = { x: x / l, y: y / l };
+  if (!b.isAI || G.sim) sound('whoosh');
+  return true;
+}
+// AIs sometimes hop out of the way of a punch they see coming, and hop clear when backing
+// off from a close opponent. Both more often at higher levels; never when stamina is short.
+function aiMaybeLeap(b, mx, my, dt) {
+  const d = opp(b), a = b.ai, dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1, ml = Math.hypot(mx, my);
+  const cfg = DIFF[b.ai.diff || G.diff];
+  const fresh = d.lastThrow !== a.seenThrow; a.seenThrow = d.lastThrow;
+  if (dd > 95 || b.stamina < 35 || !canLeap(b)) return;
+  if (fresh && G.time - d.lastThrow < 0.1 && Math.random() < 0.025 / cfg.react) {
+    const side = Math.random() < 0.5 ? -1 : 1;           // back and to one side
+    return leap(b, -dx / dd - side * dy / dd * 0.8, -dy / dd + side * dx / dd * 0.8);
+  }
+  if (ml > 0.5 && (mx * dx + my * dy) / (dd * ml) < -0.5 && b.stamina >= 45 && Math.random() < dt * 0.3 / cfg.react) leap(b, mx, my);
+}
+
 function moveBoxer(b, mx, my, dt) {
+  b.leapCool = Math.max(0, (b.leapCool || 0) - dt);
+  if (b.leapT > 0) {                       // mid-leap: carried along, steering ignored
+    const step = Math.min(dt, b.leapT), v = LEAP_DIST / LEAP_TIME;
+    b.leapT -= step; if (b.leapT <= 1e-6) b.leapT = 0;
+    b.vx = b.leapDir.x * v; b.vy = b.leapDir.y * v; b.moving = 1;
+    b.x += b.vx * step; b.y += b.vy * step;
+    b.x = Math.max(30, Math.min(W - 30, b.x)); b.y = Math.max(30, Math.min(H - 30, b.y));
+    return;
+  }
+  if (b.isAI) aiMaybeLeap(b, mx, my, dt);
   const slow = traits(b).speed * (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
   const vx = mx * SPEED * slow, vy = my * SPEED * slow;
   b.x += vx * dt; b.y += vy * dt; b.vx = vx; b.vy = vy;
@@ -852,6 +906,7 @@ function update(dt) {
   // human (or AI in sim mode)
   if (G.sim) aiThink(red, dt);
   else {
+    if (input.leap) leap(red, input.leap.x, input.leap.y);
     moveBoxer(red, input.dx, input.dy, dt);
     if (input.punch[0]) throwPunch(red, 0);
     if (input.punch[1]) throwPunch(red, 1);
@@ -1101,8 +1156,10 @@ function drawBoxer(b) {
   ctx.translate(b.x, b.y); ctx.rotate(b.visAngle);
   // local drawing: forward = -y, right hand = +x
   const sw = Math.sin(b.walk) * 7 * Math.min(1, b.moving);
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(3, 4, 40, 30, 0, 0, Math.PI * 2); ctx.fill();
+  const hop = b.leapT > 0 ? Math.sin(Math.PI * (1 - b.leapT / LEAP_TIME)) : 0; // 0..1..0 during a leap
+  // shadow (drifts and fades while in the air)
+  ctx.fillStyle = `rgba(0,0,0,${0.15 - 0.06 * hop})`; ctx.beginPath(); ctx.ellipse(3 + 6 * hop, 4 + 6 * hop, 40 - 4 * hop, 30 - 3 * hop, 0, 0, Math.PI * 2); ctx.fill();
+  if (hop) ctx.scale(1 + 0.12 * hop, 1 + 0.12 * hop);   // closer to the camera = bigger
   // feet / legs (decoration)
   ctx.fillStyle = '#222';
   for (const s of [-1, 1]) {
