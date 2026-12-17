@@ -134,9 +134,10 @@ const DIFF = {
   // chain: how often the AI seizes a same-hand follow-up when it gives an edge
   easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45, chain: 0.15 },
   // ropes: how often the AI notices it is being backed onto the ropes and slides out (ropeCraft)
-  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40, chain: 0.4, ropes: 0.6 },
+  // assault: stands up to an all-out rush instead of backing off (underAssault)
+  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40, chain: 0.4, ropes: 0.6, assault: true },
   hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35, chain: 0.7 },
-  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, ropes: 0.9, tactical: true }
+  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, ropes: 0.9, assault: true, tactical: true }
 };
 // Champion-level opponents with a boxing style (same reflexes and aim as Champion).
 // Body traits: power = damage of their hits, cost = stamina per punch,
@@ -444,7 +445,7 @@ function resetPositions() {
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
   for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.blurT = 0; b.trapHits = []; b.combo = 0; b.lastLand = -9; b.leapT = 0; b.leapCool = 0;
-    Object.assign(b.ai, { t: 0, cool: 0, mode: 'press', modeT: 0, backT: 0, bodyShot: false, plan: null, push: false }); }
+    Object.assign(b.ai, { t: 0, cool: 0, mode: 'press', modeT: 0, backT: 0, bodyShot: false, plan: null, push: false, rush: false, rushAt: -99, rushLog: [] }); }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -627,6 +628,33 @@ function wantPush(b, cfg) {
   return false;
 }
 
+// Trained and Champion AIs don't fold under an all-out rush (an opponent who stays on top
+// of them and keeps throwing). Backing off doesn't work against that: they
+// just follow you onto the ropes, and whoever lands first stuns the other.
+// So instead the AI stays in, keeps a hand lined up on their nose and fires
+// the moment it is, gets off their line (not backwards) when hit in the eye or
+// nose, and turns the tables once the rusher has burnt their stamina.
+const RUSH_WINDOW = 2, RUSH_THROWS = 3, RUSH_MEMORY = 5, RUSH_KEEP = 14, RUSH_COOL = 0.2;   // stamina kept back / gap between punches while trading
+function underAssault(b, d, cfg) {
+  if (!cfg.assault) return false;
+  const a = b.ai;
+  if (d.lastThrow !== a.rushSeen) { a.rushSeen = d.lastThrow; (a.rushLog = a.rushLog || []).push(G.time); }
+  a.rushLog = (a.rushLog || []).filter(t => G.time - t < RUSH_WINDOW);
+  const dd = Math.hypot(d.x - b.x, d.y - b.y);
+  if ((dd < 80 && a.rushLog.length >= RUSH_THROWS) || (dd < 100 && d.pushT > 0)) a.rushAt = G.time;   // in close and busy, or pushing
+  // a rusher keeps coming back: stay ready for the next charge for a while
+  return dd < 130 && G.time - (a.rushAt ?? -99) < RUSH_MEMORY;
+}
+function fireFirst(b, d, cfg) {
+  const a = b.ai, dist = (d.y - b.y) * b.face;
+  if (b.stun > 0 || a.cool > 0 || b.stamina <= RUSH_KEEP || dist < 28 || dist > 95) return false;   // short and full-reach punches land too
+  const off = i => Math.abs(b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X - d.x) + 6 * chainCount(b, i);
+  const i = off(0) < off(1) ? 0 : 1;
+  if (off(i) > 10 + cfg.aim || !throwPunch(b, i)) return false;
+  a.hand = i; a.cool = RUSH_COOL;
+  return true;
+}
+
 // Trained and Champion AIs don't let themselves be backed onto the ropes.
 // When the ropes are close behind them and the opponent is close and coming
 // forward (walking in, pushing, or we are backing off), they stop stepping
@@ -714,7 +742,12 @@ function aiThink(b, dt) {
     a.t = cfg.react * (0.7 + Math.random() * 0.6);
     // mode selection
     const lowSt = b.stamina < cfg.rest, safe = b.stamina > cfg.rest + 35;
-    if (a.mode === 'press' && lowSt) { a.mode = 'retreat'; a.modeT = 1 + Math.random(); }
+    a.rush = underAssault(b, d, cfg);
+    // being rushed: stay in and fight back (backing off only gets us pinned);
+    // a rusher who has run dry gets pressed
+    if (a.rush && b.stamina > RUSH_KEEP) a.mode = 'press';
+    else if (cfg.assault && G.time - a.rushAt < RUSH_MEMORY * 2 && d.stamina < 30 && b.stamina > 25 && b.stamina > d.stamina + 10) a.mode = 'press';
+    else if (a.mode === 'press' && lowSt) { a.mode = 'retreat'; a.modeT = 1 + Math.random(); }
     else if (a.mode === 'retreat' && safe && a.modeT <= 0) a.mode = 'press';
     else if (a.mode === 'press' && Math.random() < 0.04) { a.mode = 'circle'; a.modeT = 0.8 + Math.random(); a.circ = Math.random() < 0.5 ? -1 : 1; }
     else if (a.mode === 'circle' && a.modeT <= 0) a.mode = 'press';
@@ -728,12 +761,15 @@ function aiThink(b, dt) {
     // want our punching glove's end point on their nose
     const err = (Math.random() * 2 - 1) * cfg.aim;
     a.tx = d.x + b.face * s * (PUNCH_X + 3) + err;
-    const range = a.mode === 'retreat' ? 150 : a.mode === 'circle' ? 85 : 64 + Math.random() * 8;
+    // (ring-wise boxers back off only to mid-ring: deep retreats end on the ropes against a rusher)
+    const range = a.mode === 'retreat' ? (cfg.assault ? 115 : 150) : a.mode === 'circle' ? 85 : 64 + Math.random() * 8;
     a.ty = d.y - b.face * range;
     if (a.mode === 'circle') a.tx = d.x + a.circ * 60;
     a.push = wantPush(b, cfg);
     if (a.push) a.ty = d.y;  // walk straight into them, glove still lined up
   }
+  // being rushed: keep the nearer hand dead on their nose, every frame, to beat them to the punch
+  if (a.rush && !a.push && a.mode !== 'retreat') a.tx = d.x + b.face * (a.hand === 0 ? -1 : 1) * PUNCH_X;
   let mx = a.tx - b.x, my = a.ty - b.y;
   // keep inside ring when retreating: slide sideways instead
   const l = Math.hypot(mx, my);
@@ -743,6 +779,8 @@ function aiThink(b, dt) {
   moveBoxer(b, mx, my, dt);
   // decide to punch
   if (tryChain(b, cfg)) return;
+  // being rushed: whoever lands first stuns the other, so fire the moment either hand lines up
+  if (a.rush && fireFirst(b, d, cfg)) return;
   if (a.mode !== 'retreat' && a.cool <= 0 && b.stamina > cfg.rest - 10 && b.stun <= 0) {
     const s = a.hand === 0 ? -1 : 1;
     const gx = b.x - b.face * s * PUNCH_X;
@@ -759,6 +797,8 @@ function aiThink(b, dt) {
 // sideways towards the open side when the ropes behind are close.
 function flee(b, d, dt) {
   let mx = Math.sign(b.x - d.x || 1) * 0.35, my = -b.face;
+  // being rushed: backing straight off only gets us pinned, so get off their line instead
+  if (b.ai.rush) { mx = ropeSide(b, d) || Math.sign(W / 2 - b.x) || 1; my = -b.face * 0.3; }
   const room = b.face > 0 ? b.y - 30 : H - 30 - b.y;
   if (room < 25) {
     my *= room / 25;
@@ -785,7 +825,9 @@ function aiTactical(b, d, cfg, dt) {
   if (a.t <= 0) {
     a.t = cfg.react * (0.8 + Math.random() * 0.4);
     const lead = b.points - d.points, late = G.timer < 8;
-    if (b.stamina < cfg.rest) { a.mode = 'recover'; }
+    a.rush = underAssault(b, d, cfg);
+    if (a.rush && b.stamina > RUSH_KEEP) a.mode = 'kill';           // rushed: stand and trade (see underAssault)
+    else if (b.stamina < cfg.rest) { a.mode = 'recover'; }
     else if (a.mode === 'recover' && b.stamina < 55) { /* keep recovering */ }
     else if (d.stamina < 40 || d.health < 30 || (late && lead < 0)) a.mode = 'kill';
     else if (late && lead > 0) a.mode = 'guard';
@@ -806,7 +848,8 @@ function aiTactical(b, d, cfg, dt) {
     // step in right after they throw: their glove is out, our window is open
     if (theyOpen >= 0 && a.mode !== 'recover' && dist < 120) a.ty = d.y - b.face * 64;
     // sidestep a punch that is lined up on our head
-    if (theyThrow >= 0 && aligned && dist < 100 && Math.random() < 0.6) {
+    a.slip = theyThrow >= 0 && aligned && dist < 100 && Math.random() < 0.6;
+    if (a.slip) {
       const side = b.x < W / 2 ? 1 : -1;
       a.tx = b.x + side * 34; a.ty = b.y - b.face * 12;
     }
@@ -814,6 +857,8 @@ function aiTactical(b, d, cfg, dt) {
     a.push = wantPush(b, cfg);
     if (a.push) { a.tx = need(a.hand); a.ty = d.y; }  // walk straight into them, glove still lined up
   }
+  // rushed: keep the hand dead on their nose, every frame, to beat them to the punch
+  if (a.rush && !a.push && !a.slip && a.mode !== 'recover') a.tx = d.x + b.face * (a.hand === 0 ? -1 : 1) * PUNCH_X;
   let mx = a.tx - b.x, my = a.ty - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
@@ -821,6 +866,7 @@ function aiTactical(b, d, cfg, dt) {
   ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   if (tryChain(b, cfg)) return;
+  if (a.rush && fireFirst(b, d, cfg)) return;
   // punch only clean shots at the nose, and only with stamina to spare
   if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
   const reserve = a.mode === 'kill' ? 12 : 22;
@@ -864,7 +910,9 @@ function aiStyled(b, d, cfg, dt) {
   const hurt = d.shocked || d.stun > 0.05 || d.stamina < 30 || d.health < 25;
   if (a.t <= 0) {
     a.t = cfg.react * (0.8 + Math.random() * 0.4);
-    if (b.stamina < rest) a.mode = 'recover';
+    a.rush = underAssault(b, d, cfg);
+    if (a.rush && b.stamina > RUSH_KEEP) a.mode = 'work';         // rushed: stand and trade (see underAssault)
+    else if (b.stamina < rest) a.mode = 'recover';
     else if (a.mode === 'recover' && b.stamina < rest + 30 && !hurt) { /* keep recovering */ }
     else a.mode = 'work';
     // which hand, and aim it at the nose or (body shot) wide on a shoulder
@@ -907,6 +955,7 @@ function aiStyled(b, d, cfg, dt) {
     if (a.push) { a.tx = a.standX; a.ty = d.y; }
   }
   let tx = a.tx, ty = a.ty;
+  if (a.rush && !a.push && a.mode === 'work' && !a.bodyShot) tx = a.standX;  // rushed: stay dead on their nose
   // hit and move: back out of range right after throwing
   if (a.backT > 0 && !a.push) ty = d.y - b.face * (P.range + 22);
   // head movement while waiting for the next shot
@@ -918,6 +967,7 @@ function aiStyled(b, d, cfg, dt) {
   ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   if (tryChain(b, cfg)) return;
+  if (a.rush && fireFirst(b, d, cfg)) return;
   if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0) return;
   if (dist < P.dmin || dist > P.dmax || b.stamina < (hurt ? reserve * 0.5 : reserve)) return;
   const off = Math.abs(handX(a.hand) - a.aimX);
