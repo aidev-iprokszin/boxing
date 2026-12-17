@@ -926,8 +926,9 @@ function endRound(how, winner, loser) {
 
 function nextAfterRound() {
   if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) { recordMatch(); showMatchCard(); } return; }
-  // Trained and Champion: health doubles between rounds (never above 100)
-  if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 2);
+  // Between rounds: Trained gets back half its lost health, Champion doubles what's left (never above 100)
+  if (G.level && G.level.heal) for (const b of boxers)
+    b.health = G.level.heal === 'half' ? b.health + (100 - b.health) / 2 : Math.min(100, b.health * 2);
   G.round++; startRound();
 }
 
@@ -951,9 +952,9 @@ const LEVELS = [
   { col: 'Rookie',   color: '#2f9e4f', levels: [{ name: 'Rookie',  diff: 'easy' },
     { name: 'Out-Boxer', diff: 'outboxer-easy' }, { name: 'Swarmer', diff: 'swarmer-easy' },
     { name: 'Slugger', diff: 'slugger-easy' }, { name: 'Boxer-Puncher', diff: 'puncher-easy' }] },
-  { col: 'Trained',  color: '#e07b1f', levels: [{ name: 'Trained', diff: 'medium', rounds: 6, heal: true },
-    { name: 'Out-Boxer', diff: 'outboxer-medium', rounds: 6, heal: true }, { name: 'Swarmer', diff: 'swarmer-medium', rounds: 6, heal: true },
-    { name: 'Slugger', diff: 'slugger-medium', rounds: 6, heal: true }, { name: 'Boxer-Puncher', diff: 'puncher-medium', rounds: 6, heal: true }] },
+  { col: 'Trained',  color: '#e07b1f', levels: [{ name: 'Trained', diff: 'medium', rounds: 6, heal: 'half' },
+    { name: 'Out-Boxer', diff: 'outboxer-medium', rounds: 6, heal: 'half' }, { name: 'Swarmer', diff: 'swarmer-medium', rounds: 6, heal: 'half' },
+    { name: 'Slugger', diff: 'slugger-medium', rounds: 6, heal: 'half' }, { name: 'Boxer-Puncher', diff: 'puncher-medium', rounds: 6, heal: 'half' }] },
   { col: 'Champion', color: '#c93434', levels: [{ name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true },
     // champion fights against the four boxing styles (see STYLES)
     { name: 'Out-Boxer',     diff: 'outboxer', rounds: 12, heal: true, referee: true },
@@ -1032,7 +1033,7 @@ function showRoundCard() {
   overlay.innerHTML = `<div class="card"><h2>${head}</h2>
     <div class="score"><span class="red">${red.points}</span> : <span class="blue">${blue.points}</span></div>
     <p>Rounds won: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span></p>
-    <p>${G.level && G.level.heal ? 'Each boxer’s remaining health doubles (up to 100).' : 'Health carries over.'} Stamina refills for the next round.</p>
+    <p>${!G.level || !G.level.heal ? 'Health carries over.' : G.level.heal === 'half' ? 'Each boxer gets back half of their lost health.' : 'Each boxer’s remaining health doubles (up to 100).'} Stamina refills for the next round.</p>
     <div class="row"><button id="nextBtn">${r.matchOver ? 'See result' : 'Next round'}</button></div></div>`;
   document.getElementById('nextBtn').onclick = () => { audio(); nextAfterRound(); };
 }
