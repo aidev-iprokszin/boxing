@@ -118,6 +118,11 @@ const FX = {
 // Eye: the hit boxer flees for 1 s (you: blurred view with red edges). Nose: the same,
 // at double damage. Chin: normal damage, shocked for 2 s.
 const FACE_F = 0.72, DAZE_T = 1, CHIN_SHOCK = 2, NOSE_X = 2;
+// A head hit stuns. Once a computer boxer's stun (or eye / nose / chin effect) wears off,
+// it can't get another for STUN_GUARD seconds (hits still score and hurt), so it gets a
+// moment to fight back instead of being locked up by alternating punches. Your boxer
+// plays by the old rules.
+const STUN_GUARD = 0.35;
 // how often each spot is the one hit, per level column
 const ZONES = {
   Rookie:   { eye: 1,   nose: 1,    chin: 1 },
@@ -132,12 +137,14 @@ function pickZone() {
 }
 const DIFF = {
   // chain: how often the AI seizes a same-hand follow-up when it gives an edge
-  easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45, chain: 0.15 },
+  // sense: how often it checks a punch will land clean before throwing it (see shotLands)
+  // escape: how often it hops out after being caught by two head shots in quick succession
+  easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45, chain: 0.15, sense: 0.5, escape: 0.3 },
   // ropes: how often the AI notices it is being backed onto the ropes and slides out (ropeCraft)
   // assault: stands up to an all-out rush instead of backing off (underAssault)
-  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40, chain: 0.4, ropes: 0.6, assault: true },
-  hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35, chain: 0.7 },
-  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, ropes: 0.9, assault: true, tactical: true }
+  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40, chain: 0.4, ropes: 0.6, assault: true, sense: 0.8, escape: 0.6 },
+  hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35, chain: 0.7, sense: 1, escape: 0.8 },
+  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, ropes: 0.9, assault: true, tactical: true, sense: 1, escape: 0.9 }
 };
 // Champion-level opponents with a boxing style (same reflexes and aim as Champion).
 // Body traits: power = damage of their hits, cost = stamina per punch,
@@ -150,14 +157,14 @@ const DIFF = {
 // back = seconds they step back out after throwing (hit and move).
 const STYLES = {
   outboxer: { power: 0.85, cost: 0.8, speed: 1.15, regen: 1.05,
-    plan: { range: 88, tol: 6, dmin: 64, dmax: 95, coolK: 1, reserve: 26, rest: 32, sidestep: 0.85, weave: 0, body: 0, back: 0.45 } },
+    plan: { range: 82, tol: 6, dmin: 70, dmax: 88, coolK: 1, reserve: 26, rest: 32, sidestep: 0.85, weave: 0, body: 0, back: 0.45 } },
   swarmer:  { power: 1, cost: 0.75, speed: 1.1, regen: 1.3,
     plan: { range: 58, tol: 10, dmin: 40, dmax: 84, coolK: 0.5, reserve: 12, rest: 18, sidestep: 0.5, weave: 12, body: 0.35, back: 0 } },
   slugger:  { power: 1.4, cost: 1.4, speed: 0.85, regen: 1,
     plan: { range: 70, tol: 4, dmin: 44, dmax: 90, coolK: 3.5, reserve: 24, rest: 22, sidestep: 0.2, weave: 0, body: 0, back: 0 } },
   puncher:  { power: 1.15, cost: 1, speed: 1.05, regen: 1.05,
     // switches between boxing outside and fighting inside as the fight demands
-    outside: { range: 84, tol: 6, dmin: 60, dmax: 92, coolK: 1, reserve: 24, rest: 30, sidestep: 0.7, weave: 0, body: 0, back: 0.3 },
+    outside: { range: 80, tol: 6, dmin: 70, dmax: 88, coolK: 1, reserve: 24, rest: 30, sidestep: 0.7, weave: 0, body: 0, back: 0.3 },
     inside:  { range: 62, tol: 8, dmin: 40, dmax: 85, coolK: 0.7, reserve: 14, rest: 22, sidestep: 0.45, weave: 8, body: 0.2, back: 0 } }
 };
 // Champion versions use Champion reflexes. '<style>-easy' / '<style>-medium'
@@ -444,8 +451,8 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.blurT = 0; b.trapHits = []; b.combo = 0; b.lastLand = -9; b.leapT = 0; b.leapCool = 0;
-    Object.assign(b.ai, { t: 0, cool: 0, mode: 'press', modeT: 0, backT: 0, bodyShot: false, plan: null, push: false, rush: false, rushAt: -99, rushLog: [] }); }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.blurT = 0; b.trapHits = []; b.combo = 0; b.lastLand = -9; b.leapT = 0; b.leapCool = 0; b.stunFree = 0; b.spotFree = 0; b.headLog = [];
+    Object.assign(b.ai, { t: 0, cool: 0, mode: 'press', modeT: 0, backT: 0, bodyShot: false, plan: null, push: false, rush: false, rushAt: -99, rushLog: [], gloveT: -9, senseT: 0 }); }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
@@ -484,12 +491,15 @@ function applyHit(att, def, kind, f, at) {
   const toStamina = def.shocked ? 0 : Math.min(st, Math.max(0, def.stamina));
   def.stamina -= toStamina; def.health -= hp + (kind === 'glove' ? 0 : st - toStamina);
   if (def.stamina <= 0 && !def.shocked) { def.stamina = 0; def.shocked = true; addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1); }
-  if (zone === 'chin') {
+  // a computer boxer's eye / nose / chin effects can't be chained either (see STUN_GUARD)
+  const spotFree = !def.isAI || !(G.time < def.spotFree);
+  if (zone === 'chin' && spotFree) {
     if (!def.shocked) addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1);
-    def.shocked = true; def.shockT = CHIN_SHOCK;
-  } else if (zone) {
+    def.shocked = true; def.shockT = CHIN_SHOCK; def.spotFree = G.time + CHIN_SHOCK + STUN_GUARD;
+  } else if (zone && zone !== 'chin' && spotFree) {
     def.dazeT = DAZE_T;  // eye / nose: AI backs off, the player's view blurs
     if (!def.isAI) def.blurT = DAZE_T;
+    def.spotFree = G.time + DAZE_T + STUN_GUARD;
   }
   // Combo: consecutive landed head/body hits; a block, a miss or getting hit breaks it
   if (kind === 'glove') att.combo = 0;
@@ -500,7 +510,10 @@ function applyHit(att, def, kind, f, at) {
   }
   if (kind === 'head') {
     att.points++; att.totalPoints++;
-    def.stun = (0.18 + 0.3 * f) * Math.sqrt(pw); def.flash = 0.25;
+    if (!def.isAI || !(G.time < def.stunFree)) {      // a computer boxer still covered by its last stun's guard: no new stun
+      def.stun = (0.18 + 0.3 * f) * Math.sqrt(pw); def.stunFree = G.time + def.stun + STUN_GUARD;
+    }
+    def.flash = 0.25; def.headLog.push(G.time);
     // knockback along attacker's facing
     def.y += att.face * (5 + 10 * f);
     G.shake = Math.max(G.shake, 3 + 6 * f);
@@ -570,6 +583,16 @@ function aiMaybeLeap(b, mx, my, dt) {
   const d = opp(b), a = b.ai, dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1, ml = Math.hypot(mx, my);
   const cfg = DIFF[b.ai.diff || G.diff];
   const fresh = d.lastThrow !== a.seenThrow; a.seenThrow = d.lastThrow;
+  // caught by two head shots in a row: as soon as the stun is gone, hop out of the line of fire
+  b.headLog = b.headLog.filter(t => G.time - t < 1.2);
+  if (b.headLog.length >= 2 && !(b.stun > 0) && dd < 110) {
+    const go = Math.random() < (cfg.escape || 0);
+    b.headLog = [];
+    if (go && b.stamina >= LEAP_COST + 6 && canLeap(b)) {
+      const sx = b.x < 70 ? 1 : b.x > W - 70 ? -1 : (Math.sign(b.x - d.x) || (Math.random() < 0.5 ? -1 : 1));
+      return leap(b, sx, roomBehind(b) > 45 ? -b.face * 0.8 : 0);
+    }
+  }
   if (dd > 95 || b.stamina < 35 || !canLeap(b)) return;
   if (fresh && G.time - d.lastThrow < 0.1 && Math.random() < 0.025 / cfg.react) {
     const side = Math.random() < 0.5 ? -1 : 1;           // back and to one side
@@ -650,7 +673,7 @@ function fireFirst(b, d, cfg) {
   if (b.stun > 0 || a.cool > 0 || b.stamina <= RUSH_KEEP || dist < 28 || dist > 95) return false;   // short and full-reach punches land too
   const off = i => Math.abs(b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X - d.x) + 6 * chainCount(b, i);
   const i = off(0) < off(1) ? 0 : 1;
-  if (off(i) > 10 + cfg.aim || !throwPunch(b, i)) return false;
+  if (off(i) > 10 + cfg.aim || !shotOK(b, cfg, i) || !throwPunch(b, i)) return false;
   a.hand = i; a.cool = RUSH_COOL;
   return true;
 }
@@ -731,6 +754,42 @@ function tryChain(b, cfg) {
   return true;
 }
 
+// Shot sense. Against a boxer on the move a punch that looks lined up when thrown often
+// ends on their glove (they drift across while it flies). Before throwing, the AI plays
+// the punch forward with both boxers carrying on as they move and throws only if it would
+// land where it wants (head, or body for a body shot). cfg.sense = how often it reads it.
+function shotLands(b, i) {
+  const d = opp(b), s = i === 0 ? -1 : 1, step = 1 / 60;
+  for (let t = step; t <= EXT + 1e-6; t += step) {
+    const p = easeOut(Math.min(1, t / EXT)); if (p < 0.25) continue;
+    const bx = b.x + (b.vx || 0) * t, by = b.y + (b.vy || 0) * t, dx = d.x + (d.vx || 0) * t, dy = d.y + (d.vy || 0) * t;
+    const gx = bx - b.face * s * (GUARD_X + (PUNCH_X - GUARD_X) * p), gy = by + b.face * (GUARD_Y + (PUNCH_Y - GUARD_Y) * p);
+    if ((dy - by) * b.face <= 0) return null;
+    for (let j = 0; j < 2; j++) {
+      const ol = gloveLocal(d, j, G.time + t);
+      if (Math.hypot(gx - (dx - d.face * ol.x), gy - (dy + d.face * ol.y)) < GLOVE_R + BLOCK_R) return 'glove';
+    }
+    if (Math.hypot(gx - dx, gy - dy) < HEAD_R + GLOVE_R) return 'head';
+    for (const [lx, ly, r] of [[-SHOULDER_X, -2, 13], [SHOULDER_X, -2, 13], [0, -14, 20]])
+      if (Math.hypot(gx - (dx - d.face * lx), gy - (dy + d.face * ly)) < r + GLOVE_R) return 'body';
+  }
+  return null;
+}
+// re-decided every 0.4 s whether this AI is reading its shots right now
+function shotOK(b, cfg, i, want = 'head') {
+  const a = b.ai;
+  if (!(G.time < a.senseT)) { a.senseT = G.time + 0.4; a.senseGo = Math.random() < (cfg.sense || 0); }
+  if (!a.senseGo) return true;
+  const r = shotLands(b, i);
+  if (r === 'glove') a.gloveT = G.time;   // too close: from here a straight only finds their guard
+  return r === want;
+}
+// a straight thrown from 60-70 units finds the guard: step out to clean range for a moment
+function cleanRange(b, d, ty) {
+  const dist = (d.y - b.y) * b.face;
+  return G.time - (b.ai.gloveT ?? -9) < 0.6 && dist < 74 && !b.ai.push ? d.y - b.face * 80 : ty;
+}
+
 // ---------- AI ----------
 function aiThink(b, dt) {
   const d = opp(b), cfg = DIFF[b.ai.diff || G.diff], a = b.ai;
@@ -770,7 +829,7 @@ function aiThink(b, dt) {
   }
   // being rushed: keep the nearer hand dead on their nose, every frame, to beat them to the punch
   if (a.rush && !a.push && a.mode !== 'retreat') a.tx = d.x + b.face * (a.hand === 0 ? -1 : 1) * PUNCH_X;
-  let mx = a.tx - b.x, my = a.ty - b.y;
+  let mx = a.tx - b.x, my = cleanRange(b, d, a.ty) - b.y;
   // keep inside ring when retreating: slide sideways instead
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
@@ -785,7 +844,7 @@ function aiThink(b, dt) {
     const s = a.hand === 0 ? -1 : 1;
     const gx = b.x - b.face * s * PUNCH_X;
     const dist = (d.y - b.y) * b.face;
-    if (dist > 40 && dist < 90 && Math.abs(gx - d.x) < 12 + cfg.aim && Math.random() < cfg.aggr) {
+    if (dist > 40 && dist < 90 && Math.abs(gx - d.x) < 12 + cfg.aim && Math.random() < cfg.aggr && shotOK(b, cfg, a.hand)) {
       if (throwPunch(b, a.hand)) a.cool = cfg.cool * (0.6 + Math.random() * 0.8);
     } else if (dist > 40 && dist < 80 && Math.random() < 0.02 * cfg.aggr) {
       if (throwPunch(b, 1 - a.hand)) a.cool = cfg.cool; // jab to keep them busy
@@ -859,7 +918,7 @@ function aiTactical(b, d, cfg, dt) {
   }
   // rushed: keep the hand dead on their nose, every frame, to beat them to the punch
   if (a.rush && !a.push && !a.slip && a.mode !== 'recover') a.tx = d.x + b.face * (a.hand === 0 ? -1 : 1) * PUNCH_X;
-  let mx = a.tx - b.x, my = a.ty - b.y;
+  let mx = a.tx - b.x, my = cleanRange(b, d, a.ty) - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
   ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
@@ -873,7 +932,7 @@ function aiTactical(b, d, cfg, dt) {
   if (b.stamina < reserve) return;
   const off = Math.abs(handX(a.hand) - d.x);
   const counter = theyOpen >= 0;
-  if (off < 6 + (counter ? 4 : 0) && Math.random() < cfg.aggr) {
+  if (off < 6 + (counter ? 4 : 0) && Math.random() < cfg.aggr && shotOK(b, cfg, a.hand)) {
     if (throwPunch(b, a.hand)) a.cool = cfg.cool * (counter ? 0.5 : 0.8 + Math.random() * 0.6);
   }
 }
@@ -957,10 +1016,10 @@ function aiStyled(b, d, cfg, dt) {
   let tx = a.tx, ty = a.ty;
   if (a.rush && !a.push && a.mode === 'work' && !a.bodyShot) tx = a.standX;  // rushed: stay dead on their nose
   // hit and move: back out of range right after throwing
-  if (a.backT > 0 && !a.push) ty = d.y - b.face * (P.range + 22);
+  if (a.backT > 0 && a.backT <= P.back && !a.push) ty = d.y - b.face * (P.range + 22);
   // head movement while waiting for the next shot
   if (P.weave && a.cool > 0.05 && !a.push) tx += Math.sin(G.time * 7) * P.weave;
-  let mx = tx - b.x, my = ty - b.y;
+  let mx = tx - b.x, my = cleanRange(b, d, ty) - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
   ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
@@ -973,11 +1032,11 @@ function aiStyled(b, d, cfg, dt) {
   const off = Math.abs(handX(a.hand) - a.aimX);
   const counter = theyOpen >= 0;
   // sloppier (lower level) boxers settle for less well lined-up shots
-  if (off < P.tol + (cfg.aim - 2) + (counter ? 3 : 0) && Math.random() < cfg.aggr) {
+  if (off < P.tol + (cfg.aim - 2) + (counter ? 3 : 0) && Math.random() < cfg.aggr && shotOK(b, cfg, a.hand, a.bodyShot ? 'body' : 'head')) {
     if (throwPunch(b, a.hand)) {
       // style sets the rhythm, the level adds its own extra hesitation
       a.cool = (DIFF.pro.cool * P.coolK + cfg.cool - DIFF.pro.cool) * (cfg.tempo || 1) * (counter ? 0.6 : 0.8 + Math.random() * 0.5);
-      if (P.back) a.backT = P.back;
+      if (P.back) a.backT = P.back + EXT;   // step back out once the punch has landed
       a.bodyShot = Math.random() < P.body;   // what the next shot goes for
       a.bodyT = G.time;
       a.t = Math.min(a.t, 0.05);          // re-plan quickly: next hand, next target
