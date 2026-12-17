@@ -106,9 +106,9 @@ const CHAIN_WINDOW = 0.5;           // same arm again within this many seconds o
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
 const REGEN = 11;                   // stamina per second at full health
 const FX = {
-  glove: { st: 1.5, hp: 0.3 },
-  body:  { st: 3,   hp: 1 },
-  head:  { st: 3,   hp: 1,   stF: 8, hpF: 4.5 }  // + factor * closeness to nose
+  glove: { st: 1.5, hp: 0 },      // glove hits never hurt health, only stamina
+  body:  { st: 3,   hp: 0.25 },
+  head:  { st: 3,   hp: 0.25, stF: 8, hpF: 1.125 }  // + factor * closeness to nose (health damage quartered from the original, 2026-12-17)
 };
 // Clean face shots (closeness to the nose above FACE_F) land on the eye, nose or chin.
 // Eye: the hit boxer flees for 1 s (you: blurred view with red edges). Nose: the same,
@@ -458,7 +458,7 @@ function applyHit(att, def, kind, f, at) {
   const pw = traits(att).power * (zone === 'nose' ? NOSE_X : 1); st *= pw; hp *= pw;
   // Out of stamina: the stamina part of a hit goes straight to health
   const toStamina = def.shocked ? 0 : Math.min(st, Math.max(0, def.stamina));
-  def.stamina -= toStamina; def.health -= hp + (st - toStamina);
+  def.stamina -= toStamina; def.health -= hp + (kind === 'glove' ? 0 : st - toStamina);
   if (def.stamina <= 0 && !def.shocked) { def.stamina = 0; def.shocked = true; addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1); }
   if (zone === 'chin') {
     if (!def.shocked) addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1);
