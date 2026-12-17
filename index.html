@@ -926,7 +926,7 @@ function endRound(how, winner, loser) {
 
 function nextAfterRound() {
   if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) { recordMatch(); showMatchCard(); } return; }
-  // Champion: health doubles between rounds (never above 100)
+  // Trained and Champion: health doubles between rounds (never above 100)
   if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 2);
   G.round++; startRound();
 }
@@ -951,9 +951,9 @@ const LEVELS = [
   { col: 'Rookie',   color: '#2f9e4f', levels: [{ name: 'Rookie',  diff: 'easy' },
     { name: 'Out-Boxer', diff: 'outboxer-easy' }, { name: 'Swarmer', diff: 'swarmer-easy' },
     { name: 'Slugger', diff: 'slugger-easy' }, { name: 'Boxer-Puncher', diff: 'puncher-easy' }] },
-  { col: 'Trained',  color: '#e07b1f', levels: [{ name: 'Trained', diff: 'medium', rounds: 6 },
-    { name: 'Out-Boxer', diff: 'outboxer-medium', rounds: 6 }, { name: 'Swarmer', diff: 'swarmer-medium', rounds: 6 },
-    { name: 'Slugger', diff: 'slugger-medium', rounds: 6 }, { name: 'Boxer-Puncher', diff: 'puncher-medium', rounds: 6 }] },
+  { col: 'Trained',  color: '#e07b1f', levels: [{ name: 'Trained', diff: 'medium', rounds: 6, heal: true },
+    { name: 'Out-Boxer', diff: 'outboxer-medium', rounds: 6, heal: true }, { name: 'Swarmer', diff: 'swarmer-medium', rounds: 6, heal: true },
+    { name: 'Slugger', diff: 'slugger-medium', rounds: 6, heal: true }, { name: 'Boxer-Puncher', diff: 'puncher-medium', rounds: 6, heal: true }] },
   { col: 'Champion', color: '#c93434', levels: [{ name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true },
     // champion fights against the four boxing styles (see STYLES)
     { name: 'Out-Boxer',     diff: 'outboxer', rounds: 12, heal: true, referee: true },
