@@ -35,6 +35,12 @@
   #pL { left: 0; top: 52px; }
   #pR { right: 0; top: 10px; }
   .pbtn small { display:block; font-size: 11px; font-weight: 600; text-align:center; }
+  /* your photo: rises from the bottom left now and then when you take a face hit */
+  #photoClip { position: absolute; left: 0; bottom: 190px; width: min(36vw, 160px); height: min(40vw, 175px);
+    overflow: hidden; pointer-events: none; }
+  #photoCard { position: absolute; left: 6px; bottom: 0; width: 100%; transform: translateY(105%); }
+  #photoCard.show { animation: photoUp 2s ease-in-out; }
+  @keyframes photoUp { 0% { transform: translateY(105%); } 22%, 72% { transform: translateY(0); } 100% { transform: translateY(105%); } }
   #overlay { position: absolute; left: 0; right: 0; top: 0; bottom: 190px; display: flex; align-items: center;
     justify-content: center; pointer-events: none; }
   #overlay .card { pointer-events: auto; background: rgba(15,16,26,.92); border: 3px solid #3a3f5c; border-radius: 18px;
@@ -48,7 +54,19 @@
   #overlay button.alt { background: #5a6088; color: #fff; }
   #overlay .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
   #overlay .col { display: flex; flex-direction: column; gap: 8px; background: #22253a; border-radius: 12px; padding: 10px 6px; }
-  #overlay .col button { min-width: 0; padding: 12px 2px; font-size: clamp(12px, 3.6vw, 15px); }
+  #overlay .col button { flex: 1; min-width: 0; padding: 12px 2px; font-size: clamp(12px, 3.6vw, 15px); }
+  #overlay .row.split { justify-content: space-between; }
+  #overlay .card.stats { background: #000; max-height: 100%; overflow-y: auto; }
+  #overlay .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+  #overlay .tile { background: #15161f; border-radius: 12px; padding: 8px 6px; }
+  #overlay .tile b { display: block; font-size: 24px; font-weight: 900; }
+  #overlay .tile .lab { display: block; font-size: 12px; color: #9a9db8; }
+  #overlay .tile small { display: block; font-size: 11px; color: #9a9db8; margin-top: 2px; }
+  #overlay .lvl { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+  #overlay .lvl th { font-size: 11px; color: #9a9db8; font-weight: 600; padding: 4px; border-bottom: 1px solid #2a2c3c; }
+  #overlay .lvl td { padding: 6px 4px; border-bottom: 1px solid #1d1f2b; color: #e6e7f2; }
+  #overlay .lvl td:last-child, #overlay .lvl th:last-child { text-align: right; }
+  #overlay .lvl i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
   #overlay .score { font-size: 40px; font-weight: 900; margin: 4px 0 8px; }
   .red { color: #ff5a5a; } .blue { color: #5aa8ff; }
   #pauseBtn { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); width: 40px; height: 22px;
@@ -69,6 +87,7 @@
       <div class="pbtn" id="pR"><div>R<small>right hand</small></div></div>
     </div>
   </div>
+  <div id="photoClip"><img id="photoCard" alt="" src="data:image/webp;base64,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"></div>
   <div id="overlay"></div>
 </div>
 <script>
@@ -89,20 +108,103 @@ const EXT = 0.14, RET = 0.18;       // punch extend / retract time
 const COST = 6;                     // stamina to throw a punch
 const SHOCK_END = 25;             // stamina a shocked boxer must recover to before punching again
 const PUSH_COST = 22;               // stamina per second while pushing the opponent away
+const COMBO_WINDOW = 1.0;           // landed hits within this many seconds of each other build a combo
 const CHAIN_WINDOW = 0.5;           // same arm again within this many seconds of the last throw = chained (a punch takes 0.32 s)
 const CHAIN_EXTRA = 0.6;            // each chained same-arm punch costs +60% of COST more
+const LEAP_COST = 12;                // stamina for a leap (double-tap a direction)
+const LEAP_DIST = 48, LEAP_TIME = 0.2; // how far and how long a leap carries the boxer
+const LEAP_COOL = 0.45;             // seconds before the next leap
+const TAP_WINDOW = 0.3;             // second tap of the same direction within this = leap
 const REGEN = 11;                   // stamina per second at full health
 const FX = {
-  glove: { st: 1.5, hp: 0.3 },
-  body:  { st: 3,   hp: 1 },
-  head:  { st: 3,   hp: 1,   stF: 8, hpF: 4.5 }  // + factor * closeness to nose
+  glove: { st: 1.5, hp: 0 },      // glove hits never hurt health, only stamina
+  body:  { st: 3,   hp: 0.25 },
+  head:  { st: 3,   hp: 0.25, stF: 8, hpF: 1.125 }  // + factor * closeness to nose (health damage quartered from the original, 2026-12-17)
 };
+// Clean face shots (closeness to the nose above FACE_F) land on the eye, nose or chin.
+// Eye: the hit boxer flees for 1 s (you: blurred view with red edges). Nose: the same,
+// at double damage. Chin: normal damage, shocked for 2 s.
+// Now and then a face hit on you pops up your photo card in the bottom left for 2 s
+const PHOTO_CHANCE = 0.12, PHOTO_COOL = 12;
+let photoNext = 0;
+function maybePhoto() {
+  if (G.sim || G.time < photoNext || Math.random() > PHOTO_CHANCE) return;
+  photoNext = G.time + PHOTO_COOL;
+  const el = document.getElementById('photoCard');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+}
+const FACE_F = 0.72, DAZE_T = 1, CHIN_SHOCK = 2, NOSE_X = 2;
+// A head hit stuns. Once a computer boxer's stun (or eye / nose / chin effect) wears off,
+// it can't get another for STUN_GUARD seconds (hits still score and hurt), so it gets a
+// moment to fight back instead of being locked up by alternating punches. Your boxer
+// plays by the old rules.
+const STUN_GUARD = 0.35;
+// how often each spot is the one hit, per level column
+const ZONES = {
+  Rookie:   { eye: 1,   nose: 1,    chin: 1 },
+  Trained:  { eye: 1,   nose: 1.3,  chin: 0.7 },
+  Champion: { eye: 0.5, nose: 1.25, chin: 1.25 }
+};
+function pickZone() {
+  const w = ZONES[G.level && G.level.col] || ZONES.Rookie;
+  let r = Math.random() * (w.eye + w.nose + w.chin);
+  for (const z of ['eye', 'nose', 'chin']) if ((r -= w[z]) < 0) return z;
+  return 'chin';
+}
 const DIFF = {
-  easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45 },
-  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40 },
-  hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35 },
-  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, tactical: true }
+  // chain: how often the AI seizes a same-hand follow-up when it gives an edge
+  // sense: how often it checks a punch will land clean before throwing it (see shotLands)
+  // escape: how often it hops out after being caught by two head shots in quick succession
+  easy:   { react: 0.34, aim: 11, aggr: 0.35, cool: 1.1, rest: 45, chain: 0.15, sense: 0.5, escape: 0.3 },
+  // ropes: how often the AI notices it is being backed onto the ropes and slides out (ropeCraft)
+  // assault: stands up to an all-out rush instead of backing off (underAssault)
+  medium: { react: 0.22, aim: 7,  aggr: 0.55, cool: 0.75, rest: 40, chain: 0.4, ropes: 0.6, assault: true, sense: 0.8, escape: 0.6 },
+  hard:   { react: 0.14, aim: 4,  aggr: 0.75, cool: 0.5,  rest: 35, chain: 0.7, sense: 1, escape: 0.8 },
+  pro:    { react: 0.11, aim: 2,  aggr: 1,    cool: 0.25, rest: 28, chain: 0.9, ropes: 0.9, assault: true, tactical: true, sense: 1, escape: 0.9 }
 };
+// Champion-level opponents with a boxing style (same reflexes and aim as Champion).
+// Body traits: power = damage of their hits, cost = stamina per punch,
+// speed = footwork, regen = stamina recovery (conditioning).
+// Ring plan: range = distance they like to work at, tol = how well lined up a
+// shot must be, dmin/dmax = distances they throw from, coolK = gap between
+// punches (x Champion's), reserve/rest = stamina kept back / when they back off
+// to recover, sidestep = chance to slip a punch lined up on their head,
+// weave = side-to-side head movement, body = share of body shots,
+// back = seconds they step back out after throwing (hit and move).
+const STYLES = {
+  outboxer: { power: 0.85, cost: 0.8, speed: 1.15, regen: 1.05,
+    plan: { range: 82, tol: 6, dmin: 70, dmax: 88, coolK: 1, reserve: 26, rest: 32, sidestep: 0.85, weave: 0, body: 0, back: 0.45 } },
+  swarmer:  { power: 1, cost: 0.75, speed: 1.1, regen: 1.3,
+    plan: { range: 58, tol: 10, dmin: 40, dmax: 84, coolK: 0.5, reserve: 12, rest: 18, sidestep: 0.5, weave: 12, body: 0.35, back: 0 } },
+  slugger:  { power: 1.4, cost: 1.4, speed: 0.85, regen: 1,
+    plan: { range: 70, tol: 4, dmin: 44, dmax: 90, coolK: 3.5, reserve: 24, rest: 22, sidestep: 0.2, weave: 0, body: 0, back: 0 } },
+  puncher:  { power: 1.15, cost: 1, speed: 1.05, regen: 1.05,
+    // switches between boxing outside and fighting inside as the fight demands
+    outside: { range: 80, tol: 6, dmin: 70, dmax: 88, coolK: 1, reserve: 24, rest: 30, sidestep: 0.7, weave: 0, body: 0, back: 0.3 },
+    inside:  { range: 62, tol: 8, dmin: 40, dmax: 85, coolK: 0.7, reserve: 14, rest: 22, sidestep: 0.45, weave: 8, body: 0.2, back: 0 } }
+};
+// Champion versions use Champion reflexes. '<style>-easy' / '<style>-medium'
+// are the same styles at Easy / Medium: slower reflexes and aim, they slip and
+// counter less often (skill), punch at a slower tempo, and their stamina and
+// footwork perks are toned down (edge); punching power stays the style's own.
+// Tuned with AI-vs-AI sims so each sits between its level and the next one up.
+// tempo is per style: x gap between punches (Out-Boxer and Slugger already have their own rhythm)
+const TIERS = {
+  easy:   { react: 0.5, aim: 15, skill: 0.2, edge: 0.5,  tempo: { outboxer: 1, swarmer: 1.4, slugger: 1,   puncher: 1.3 } },
+  medium: { react: 0.3, aim: 10, skill: 0.4, edge: 0.75, tempo: { outboxer: 1, swarmer: 2, slugger: 1.25, puncher: 1.7 } }
+};
+const toned = (st, edge) => ({ power: st.power,
+  cost: 1 + (st.cost - 1) * edge, speed: 1 + (st.speed - 1) * edge, regen: 1 + (st.regen - 1) * edge });
+for (const k in STYLES) {
+  DIFF[k] = { ...DIFF.pro, tactical: false, style: k, traits: STYLES[k] };
+  for (const t in TIERS) DIFF[k + '-' + t] = { ...DIFF[t], ...TIERS[t], tempo: TIERS[t].tempo[k], style: k, traits: toned(STYLES[k], TIERS[t].edge) };
+}
+// The Champion Out-Boxer keeps its own way off the ropes (aiStyled). Sims: the
+// extra rope escape pulled it out of its long range and it lost most fights.
+DIFF.outboxer.ropes = 0;
+// a computer boxer's body traits (the human always has the plain ones)
+const NO_TRAITS = { power: 1, cost: 1, speed: 1, regen: 1 };
+const traits = b => (b.isAI && DIFF[b.ai.diff || G.diff].traits) || NO_TRAITS;
 
 // ---------- Setup ----------
 const cvs = document.getElementById('game');
@@ -156,23 +258,32 @@ function sound(kind, strength = 1) {
 function buzz(ms) { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} }
 
 // ---------- Input ----------
-const input = { dx: 0, dy: 0, punch: [false, false] };
+const input = { dx: 0, dy: 0, punch: [false, false], leap: null };
 const keys = {};
 const dpad = document.getElementById('dpad');
 const arrows = { up: dpad.querySelector('.up'), down: dpad.querySelector('.down'),
                  left: dpad.querySelector('.left'), right: dpad.querySelector('.right') };
 const knob = dpad.querySelector('.knob');
 let dpadPointer = null, touchDir = { x: 0, y: 0 };
+// double-tap detection: the same direction started twice within TAP_WINDOW queues a leap
+let lastTap = { key: '', t: -9 }, leapQueued = null;
+function tapDir(key, dir) {
+  const now = performance.now() / 1000;
+  if (key === lastTap.key && now - lastTap.t < TAP_WINDOW) { leapQueued = dir; lastTap = { key: '', t: -9 }; }
+  else lastTap = { key, t: now };
+}
 
 function dpadUpdate(e) {
   const r = dpad.getBoundingClientRect();
   let x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
   const d = Math.hypot(x, y);
+  const was = touchDir.x || touchDir.y;
   if (d < 14) { touchDir = { x: 0, y: 0 }; }
   else {
     // snap to 8 directions
     const a = Math.round(Math.atan2(y, x) / (Math.PI / 4)) * (Math.PI / 4);
     touchDir = { x: Math.round(Math.cos(a) * 1000) / 1000, y: Math.round(Math.sin(a) * 1000) / 1000 };
+    if (!was) tapDir('t' + Math.round(a / (Math.PI / 4)), { ...touchDir });
   }
   const k = Math.min(d, 50) / (d || 1);
   knob.style.transform = `translate(${x * k}px, ${y * k}px)`;
@@ -191,11 +302,15 @@ pbtns.forEach((b, i) => {
   const up = () => b.classList.remove('on');
   b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
 });
+const KEY_DIRS = { ArrowLeft: ['l', { x: -1, y: 0 }], KeyA: ['l', { x: -1, y: 0 }], ArrowRight: ['r', { x: 1, y: 0 }], KeyD: ['r', { x: 1, y: 0 }],
+  ArrowUp: ['u', { x: 0, y: -1 }], KeyW: ['u', { x: 0, y: -1 }], ArrowDown: ['d', { x: 0, y: 1 }], KeyS: ['d', { x: 0, y: 1 }] };
 window.addEventListener('keydown', e => {
   audio();
   if (keys[e.code]) return; keys[e.code] = true;
   if (e.code === 'KeyZ' || e.code === 'KeyJ' || e.code === 'KeyQ') punchQueued[0] = true;
   if (e.code === 'KeyX' || e.code === 'KeyK' || e.code === 'KeyE') punchQueued[1] = true;
+  const kd = KEY_DIRS[e.code];
+  if (kd) tapDir(kd[0], kd[1]);
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -212,6 +327,8 @@ function readInput() {
   arrows.left.classList.toggle('on', x < -0.3); arrows.right.classList.toggle('on', x > 0.3);
   input.punch = [punchQueued[0], punchQueued[1]];
   punchQueued[0] = punchQueued[1] = false;
+  // leap the way the stick/keys point now (so a held direction + double tap gives a diagonal)
+  input.leap = leapQueued && (l > 0.1 ? { x, y } : leapQueued); leapQueued = null;
 }
 
 // ---------- Boxers ----------
@@ -308,10 +425,11 @@ function drawRef() {
 // Break: 3+ hits in 4 s on a boxer at the ropes -> referee walks in, calls BREAK!
 // and sends both boxers back to the middle of the ring. The clock stops meanwhile.
 const TRAP_HITS = 3, TRAP_WINDOW = 4, ROPE_ZONE = 55;
-const atRopes = b => b.x < ROPE_ZONE || b.x > W - ROPE_ZONE || b.y < ROPE_ZONE || b.y > H - ROPE_ZONE;
+const nearRopes = (b, m) => b.x < m || b.x > W - m || b.y < m || b.y > H - m;
+const atRopes = b => nearRopes(b, ROPE_ZONE);
 function startBreak() {
   G.state = 'break'; G.breakT = 0;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; b.shocked = false; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.trapHits = []; b.from = { x: b.x, y: b.y }; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.leapT = 0; }
   // the boxer facing up ends below the centre, the other above
   const up = red.face === -1 ? red : blue, down = opp(up);
   up.to = { x: W / 2, y: H / 2 + 58 }; down.to = { x: W / 2, y: H / 2 - 58 };
@@ -349,11 +467,12 @@ function resetPositions() {
   resetRef();
   red.x = W / 2; red.y = H - 70; red.face = -1; red.visAngle = 0;
   blue.x = W / 2; blue.y = 70; blue.face = 1; blue.visAngle = Math.PI;
-  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.trapHits = []; }
+  for (const b of boxers) { b.punches = [mkPunch(), mkPunch()]; b.stun = 0; b.points = 0; b.stamina = 100; b.flash = 0; b.chain = 0; b.lastHand = -1; b.lastThrow = -9; b.shocked = false; b.shockT = 0; b.dazeT = 0; b.blurT = 0; b.trapHits = []; b.combo = 0; b.lastLand = -9; b.leapT = 0; b.leapCool = 0; b.stunFree = 0; b.spotFree = 0; b.headLog = [];
+    Object.assign(b.ai, { t: 0, cool: 0, mode: 'press', modeT: 0, backT: 0, bodyShot: false, plan: null, push: false, rush: false, rushAt: -99, rushLog: [], gloveT: -9, senseT: 0 }); }
 }
 function newMatch() {
   for (const b of boxers) { b.health = 100; b.rounds = 0; b.totalPoints = 0; }
-  G.round = 1; G.fx = [];
+  G.round = 1; G.fx = []; G.fightTime = 0;
   startRound();
 }
 function startRound() {
@@ -365,7 +484,7 @@ function startRound() {
 function chainCount(b, i) {
   return b.lastHand === i && G.time - b.lastThrow < CHAIN_WINDOW ? b.chain + 1 : 0;
 }
-function punchCost(b, i) { return COST * (1 + CHAIN_EXTRA * chainCount(b, i)); }
+function punchCost(b, i) { return COST * traits(b).cost * (1 + CHAIN_EXTRA * chainCount(b, i)); }
 function throwPunch(b, i) {
   const p = b.punches[i];
   if (p.t >= 0 || b.stun > 0) return false;
@@ -382,24 +501,47 @@ function applyHit(att, def, kind, f, at) {
   if (kind === 'glove') { st = FX.glove.st; hp = FX.glove.hp; }
   else if (kind === 'body') { st = FX.body.st; hp = FX.body.hp; }
   else { st = FX.head.st + FX.head.stF * f; hp = FX.head.hp + FX.head.hpF * f; }
+  const zone = kind === 'head' && f > FACE_F ? pickZone() : null;
+  const pw = traits(att).power * (zone === 'nose' ? NOSE_X : 1); st *= pw; hp *= pw;
   // Out of stamina: the stamina part of a hit goes straight to health
   const toStamina = def.shocked ? 0 : Math.min(st, Math.max(0, def.stamina));
-  def.stamina -= toStamina; def.health -= hp + (st - toStamina);
+  def.stamina -= toStamina; def.health -= hp + (kind === 'glove' ? 0 : st - toStamina);
   if (def.stamina <= 0 && !def.shocked) { def.stamina = 0; def.shocked = true; addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1); }
+  // a computer boxer's eye / nose / chin effects can't be chained either (see STUN_GUARD)
+  const spotFree = !def.isAI || !(G.time < def.spotFree);
+  if (zone === 'chin' && spotFree) {
+    if (!def.shocked) addFx(def.x, def.y + 50, 'SHOCKED!', '#ff6b4a', 1.1);
+    def.shocked = true; def.shockT = CHIN_SHOCK; def.spotFree = G.time + CHIN_SHOCK + STUN_GUARD;
+  } else if (zone && zone !== 'chin' && spotFree) {
+    def.dazeT = DAZE_T;  // eye / nose: AI backs off, the player's view blurs
+    if (!def.isAI) def.blurT = DAZE_T;
+    def.spotFree = G.time + DAZE_T + STUN_GUARD;
+  }
+  // Combo: consecutive landed head/body hits; a block, a miss or getting hit breaks it
+  if (kind === 'glove') att.combo = 0;
+  else {
+    att.combo = G.time - att.lastLand < COMBO_WINDOW ? att.combo + 1 : 1;
+    att.lastLand = G.time; def.combo = 0;
+    if (att.combo >= 2) addFx(at.x, at.y - 22, 'COMBO x' + att.combo, att === red ? '#ff8a5c' : '#7fc4ff', 0.85 + Math.min(att.combo, 6) * 0.08);
+  }
   if (kind === 'head') {
     att.points++; att.totalPoints++;
-    def.stun = 0.18 + 0.3 * f; def.flash = 0.25;
+    if (!def.isAI) maybePhoto();
+    if (!def.isAI || !(G.time < def.stunFree)) {      // a computer boxer still covered by its last stun's guard: no new stun
+      def.stun = (0.18 + 0.3 * f) * Math.sqrt(pw); def.stunFree = G.time + def.stun + STUN_GUARD;
+    }
+    def.flash = 0.25; def.headLog.push(G.time);
     // knockback along attacker's facing
     def.y += att.face * (5 + 10 * f);
     G.shake = Math.max(G.shake, 3 + 6 * f);
-    addFx(at.x, at.y, f > 0.72 ? ['NOSE!', 'CHIN!', 'EYE!'][Math.floor(Math.random() * 3)] : '+1', f > 0.72 ? '#ffd400' : '#fff', 1 + f * 0.6);
+    addFx(at.x, at.y, zone ? zone.toUpperCase() + '!' : '+1', zone ? '#ffd400' : '#fff', 1 + f * 0.6);
     addStar(at.x, at.y, 1 + f);
     sound('head', f); if (def === red) buzz(40 + 60 * f);
   } else {
     addStar(at.x, at.y, kind === 'body' ? 0.7 : 0.45);
     sound('thud', 0.5); if (def === red) buzz(15);
   }
-  G.log.push({ t: G.time, att: att.name, kind, f: +f.toFixed(2) });
+  G.log.push({ t: G.time, att: att.name, kind, f: +f.toFixed(2), zone });
   if (hasRef() && kind !== 'glove' && atRopes(def)) def.trapHits.push(G.time);
 }
 
@@ -409,7 +551,7 @@ function updatePunches(b, dt) {
     const p = b.punches[i];
     if (p.t < 0) continue;
     p.t += dt;
-    if (p.t >= EXT + RET) { p.t = -1; continue; }
+    if (p.t >= EXT + RET) { if (!p.hit) b.combo = 0; p.t = -1; continue; }
     if (p.hit || p.t >= EXT) continue;
     const prog = punchProgress(p);
     if (prog < 0.25) continue;
@@ -441,8 +583,53 @@ function updatePunches(b, dt) {
   }
 }
 
+// Leap: a quick hop in a direction for LEAP_COST stamina
+function canLeap(b) {
+  return !b.leapT && !(b.leapCool > 0) && b.stamina >= LEAP_COST && !b.shocked && !(b.stun > 0);
+}
+function leap(b, x, y) {
+  const l = Math.hypot(x, y);
+  if (l < 0.1 || !canLeap(b)) return false;
+  b.stamina -= LEAP_COST; b.leapT = LEAP_TIME; b.leapCool = LEAP_COOL; b.leapDir = { x: x / l, y: y / l };
+  if (!b.isAI || G.sim) sound('whoosh');
+  return true;
+}
+// AIs sometimes hop out of the way of a punch they see coming, and hop clear when backing
+// off from a close opponent. Both more often at higher levels; never when stamina is short.
+function aiMaybeLeap(b, mx, my, dt) {
+  const d = opp(b), a = b.ai, dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1, ml = Math.hypot(mx, my);
+  const cfg = DIFF[b.ai.diff || G.diff];
+  const fresh = d.lastThrow !== a.seenThrow; a.seenThrow = d.lastThrow;
+  // caught by two head shots in a row: as soon as the stun is gone, hop out of the line of fire
+  b.headLog = b.headLog.filter(t => G.time - t < 1.2);
+  if (b.headLog.length >= 2 && !(b.stun > 0) && dd < 110) {
+    const go = Math.random() < (cfg.escape || 0);
+    b.headLog = [];
+    if (go && b.stamina >= LEAP_COST + 6 && canLeap(b)) {
+      const sx = b.x < 70 ? 1 : b.x > W - 70 ? -1 : (Math.sign(b.x - d.x) || (Math.random() < 0.5 ? -1 : 1));
+      return leap(b, sx, roomBehind(b) > 45 ? -b.face * 0.8 : 0);
+    }
+  }
+  if (dd > 95 || b.stamina < 35 || !canLeap(b)) return;
+  if (fresh && G.time - d.lastThrow < 0.1 && Math.random() < 0.025 / cfg.react) {
+    const side = Math.random() < 0.5 ? -1 : 1;           // back and to one side
+    return leap(b, -dx / dd - side * dy / dd * 0.8, -dy / dd + side * dx / dd * 0.8);
+  }
+  if (ml > 0.5 && (mx * dx + my * dy) / (dd * ml) < -0.5 && b.stamina >= 45 && Math.random() < dt * 0.3 / cfg.react) leap(b, mx, my);
+}
+
 function moveBoxer(b, mx, my, dt) {
-  const slow = (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
+  b.leapCool = Math.max(0, (b.leapCool || 0) - dt);
+  if (b.leapT > 0) {                       // mid-leap: carried along, steering ignored
+    const step = Math.min(dt, b.leapT), v = LEAP_DIST / LEAP_TIME;
+    b.leapT -= step; if (b.leapT <= 1e-6) b.leapT = 0;
+    b.vx = b.leapDir.x * v; b.vy = b.leapDir.y * v; b.moving = 1;
+    b.x += b.vx * step; b.y += b.vy * step;
+    b.x = Math.max(30, Math.min(W - 30, b.x)); b.y = Math.max(30, Math.min(H - 30, b.y));
+    return;
+  }
+  if (b.isAI) aiMaybeLeap(b, mx, my, dt);
+  const slow = traits(b).speed * (b.stun > 0 ? 0.35 : 1) * (0.55 + 0.45 * Math.max(0, b.stamina) / 100);
   const vx = mx * SPEED * slow, vy = my * SPEED * slow;
   b.x += vx * dt; b.y += vy * dt; b.vx = vx; b.vy = vy;
   b.moving = Math.hypot(mx, my);
@@ -451,55 +638,252 @@ function moveBoxer(b, mx, my, dt) {
   b.y = Math.max(30, Math.min(H - 30, b.y));
 }
 
-// AIs don't walk into the opponent's body: pushing costs a lot of stamina
+// AIs only walk into the opponent's body when pushing pays off (it costs a lot of stamina)
 function avoidPush(b, mx, my) {
+  if (b.ai.push) return { mx, my };
   const d = opp(b), dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1;
   const into = (mx * dx + my * dy) / dd;
   if (dd < MIN_DIST + 6 && into > 0) { mx -= into * dx / dd; my -= into * dy / dd; }
   return { mx, my };
 }
 
+// When is a push worth its stamina?
+// - shove back when they are pinning us against the ropes
+// - drive a worn-out opponent (shocked or nearly empty, so they can't push back)
+//   onto the ropes, where they can't back away from our punches
+// Stronger AIs spot these chances more often. Once started, a push carries on
+// until it has done its job or our own stamina runs down to a safe reserve.
+function wantPush(b, cfg) {
+  const d = opp(b), a = b.ai;
+  const keep = a.push ? 35 : 45;
+  if (b.shocked || b.stun > 0 || b.stamina < keep) return false;
+  const dd = Math.hypot(d.x - b.x, d.y - b.y);
+  const chance = a.push ? 1 : 0.25 + 0.75 * cfg.aggr;
+  // being shoved towards the ropes behind us: hold our ground
+  // (ring-wise AIs slide out sideways instead, unless cornered: see ropeCraft)
+  if (dd < MIN_DIST + 20 && d.pushT > 0 && nearRopes(b, ROPE_ZONE + 35) && !(cfg.ropes && ropeSide(b, d))) return Math.random() < chance;
+  // they're running on empty: chase them down and pin them on the ropes
+  const weak = d.shocked || d.stamina < 30;
+  if (weak && dd < 140 && !atRopes(d) && b.stamina > d.stamina + 25) return Math.random() < chance;
+  return false;
+}
+
+// Trained and Champion AIs don't fold under an all-out rush (an opponent who stays on top
+// of them and keeps throwing). Backing off doesn't work against that: they
+// just follow you onto the ropes, and whoever lands first stuns the other.
+// So instead the AI stays in, keeps a hand lined up on their nose and fires
+// the moment it is, gets off their line (not backwards) when hit in the eye or
+// nose, and turns the tables once the rusher has burnt their stamina.
+const RUSH_WINDOW = 2, RUSH_THROWS = 3, RUSH_MEMORY = 5, RUSH_KEEP = 14, RUSH_COOL = 0.2;   // stamina kept back / gap between punches while trading
+function underAssault(b, d, cfg) {
+  if (!cfg.assault) return false;
+  const a = b.ai;
+  if (d.lastThrow !== a.rushSeen) { a.rushSeen = d.lastThrow; (a.rushLog = a.rushLog || []).push(G.time); }
+  a.rushLog = (a.rushLog || []).filter(t => G.time - t < RUSH_WINDOW);
+  const dd = Math.hypot(d.x - b.x, d.y - b.y);
+  if ((dd < 80 && a.rushLog.length >= RUSH_THROWS) || (dd < 100 && d.pushT > 0)) a.rushAt = G.time;   // in close and busy, or pushing
+  // a rusher keeps coming back: stay ready for the next charge for a while
+  return dd < 130 && G.time - (a.rushAt ?? -99) < RUSH_MEMORY;
+}
+function fireFirst(b, d, cfg) {
+  const a = b.ai, dist = (d.y - b.y) * b.face;
+  if (b.stun > 0 || a.cool > 0 || b.stamina <= RUSH_KEEP || dist < 28 || dist > 95) return false;   // short and full-reach punches land too
+  const off = i => Math.abs(b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X - d.x) + 6 * chainCount(b, i);
+  const i = off(0) < off(1) ? 0 : 1;
+  if (off(i) > 10 + cfg.aim || !shotOK(b, cfg, i) || !throwPunch(b, i)) return false;
+  a.hand = i; a.cool = RUSH_COOL;
+  return true;
+}
+
+// Trained and Champion AIs don't let themselves be backed onto the ropes.
+// When the ropes are close behind them and the opponent is close and coming
+// forward (walking in, pushing, or we are backing off), they stop stepping
+// straight back and slide sideways towards open ring instead, and Champion-
+// quick ones may hop out. Cornered: head for the middle. Being shoved: pivot
+// off the push sideways rather than shove back (that costs a lot of stamina).
+const ROPE_ROOM = 75;                 // start sliding out with this much room left behind
+const roomBehind = b => b.face > 0 ? b.y - 30 : H - 30 - b.y;
+// which way to slide out (-1 left, 1 right), or 0 when boxed in on both sides
+function ropeSide(b, d) {
+  const left = b.x - 30, right = W - 30 - b.x;
+  if (left < 50 && right < 50) return 0;
+  if (left < 50) return 1;
+  if (right < 50) return -1;
+  if (Math.abs(b.x - d.x) > 6) return Math.sign(b.x - d.x);   // step off their line
+  return left > right ? -1 : 1;
+}
+function ropeCraft(b, d, cfg, mx, my, dt) {
+  const a = b.ai;
+  a.ropeT = (a.ropeT || 0) - dt;
+  if (a.ropeT <= 0) { a.ropeT = 0.4; a.ropeGo = Math.random() < (cfg.ropes || 0); }
+  if (!cfg.ropes || !a.ropeGo || a.push) return { mx, my };
+  const room = roomBehind(b), dx = d.x - b.x, dy = d.y - b.y, dd = Math.hypot(dx, dy) || 1;
+  if (room > ROPE_ROOM || dd > 130 || (d.y - b.y) * b.face < 0) return { mx, my };
+  const closing = ((d.vx || 0) * -dx + (d.vy || 0) * -dy) / dd > 15;
+  const backing = my * -b.face > 0.2;
+  if (!(d.pushT > 0 || closing || backing)) return { mx, my };
+  const u = Math.min(1, (ROPE_ROOM - room) / 45);       // how urgent: 0 far off .. 1 on the ropes
+  if (!(d.pushT > 0 || closing)) {                       // just us stepping back: stop short of the ropes
+    my *= 1 - u;
+    return { mx, my };
+  }
+  let sx = ropeSide(b, d);
+  if (!sx) sx = Math.sign(W / 2 - b.x) || 1;             // cornered: out towards the middle
+  if (dd < 85 && u > 0.4) {
+    // they're on top of us: pivot past their shoulder, so they end up on the ropes
+    mx = sx; my = b.face * 0.7;
+  } else {
+    if (my * -b.face > 0) my *= 1 - u;                   // no more straight steps back
+    mx = mx * (1 - u) + sx * Math.max(u, 0.6);
+  }
+  const l = Math.hypot(mx, my);
+  if (l > 1) { mx /= l; my /= l; }
+  // hop out past them when it's tight
+  if (u > 0.6 && dd < 85 && b.stamina >= 40 && Math.random() < dt * 2 * cfg.ropes * (0.15 / cfg.react)) leap(b, sx, b.face * 0.6);
+  return { mx, my };
+}
+
+// Same-hand chains cost extra stamina, but the hand that just threw is already
+// lined up on the nose. A quick follow-up with it pays off only when the
+// opponent can't answer (dazed by our last head hit, or shocked), the shot is
+// still clean, and the extra stamina is cheap. Tuned with AI-vs-AI sims: looser
+// rules made strong AIs lose by burning stamina. Chains stop at 3 punches.
+function chainEdge(b, i) {
+  const d = opp(b), n = chainCount(b, i);
+  if (i < 0 || n === 0 || n > 2) return false;
+  if (b.shocked || b.stamina < punchCost(b, i) + 25) return false;
+  const dist = (d.y - b.y) * b.face;
+  if (dist < 68 || dist > 92) return false;      // clean range (they were knocked back a bit)
+  const gx = b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X;
+  if (Math.abs(gx - d.x) > 5) return false;        // still dead on the nose
+  if (!(d.stun > 0.06 || d.shocked)) return false;   // they can't answer back right now
+  // ...and the extra stamina is worth it: we have plenty to burn, the round is
+  // about to end (stamina refills between rounds), or they are nearly finished
+  return b.stamina > 75 || G.timer < 6 || d.shocked || d.health < 20;
+}
+// Fire the follow-up as soon as the hand is back. Decided once per opportunity.
+function tryChain(b, cfg) {
+  const a = b.ai, i = b.lastHand;
+  if (i < 0 || b.stun > 0 || b.punches[i].t >= 0 || !chainEdge(b, i)) return false;
+  if (a.chainFor !== b.lastThrow) { a.chainFor = b.lastThrow; a.chainGo = Math.random() < (cfg.chain || 0); }
+  if (!a.chainGo || !throwPunch(b, i)) return false;
+  a.hand = i; a.cool = Math.max(a.cool, cfg.cool * 0.5);
+  return true;
+}
+
+// Shot sense. Against a boxer on the move a punch that looks lined up when thrown often
+// ends on their glove (they drift across while it flies). Before throwing, the AI plays
+// the punch forward with both boxers carrying on as they move and throws only if it would
+// land where it wants (head, or body for a body shot). cfg.sense = how often it reads it.
+function shotLands(b, i) {
+  const d = opp(b), s = i === 0 ? -1 : 1, step = 1 / 60;
+  for (let t = step; t <= EXT + 1e-6; t += step) {
+    const p = easeOut(Math.min(1, t / EXT)); if (p < 0.25) continue;
+    const bx = b.x + (b.vx || 0) * t, by = b.y + (b.vy || 0) * t, dx = d.x + (d.vx || 0) * t, dy = d.y + (d.vy || 0) * t;
+    const gx = bx - b.face * s * (GUARD_X + (PUNCH_X - GUARD_X) * p), gy = by + b.face * (GUARD_Y + (PUNCH_Y - GUARD_Y) * p);
+    if ((dy - by) * b.face <= 0) return null;
+    for (let j = 0; j < 2; j++) {
+      const ol = gloveLocal(d, j, G.time + t);
+      if (Math.hypot(gx - (dx - d.face * ol.x), gy - (dy + d.face * ol.y)) < GLOVE_R + BLOCK_R) return 'glove';
+    }
+    if (Math.hypot(gx - dx, gy - dy) < HEAD_R + GLOVE_R) return 'head';
+    for (const [lx, ly, r] of [[-SHOULDER_X, -2, 13], [SHOULDER_X, -2, 13], [0, -14, 20]])
+      if (Math.hypot(gx - (dx - d.face * lx), gy - (dy + d.face * ly)) < r + GLOVE_R) return 'body';
+  }
+  return null;
+}
+// re-decided every 0.4 s whether this AI is reading its shots right now
+function shotOK(b, cfg, i, want = 'head') {
+  const a = b.ai;
+  if (!(G.time < a.senseT)) { a.senseT = G.time + 0.4; a.senseGo = Math.random() < (cfg.sense || 0); }
+  if (!a.senseGo) return true;
+  const r = shotLands(b, i);
+  if (r === 'glove') a.gloveT = G.time;   // too close: from here a straight only finds their guard
+  return r === want;
+}
+// a straight thrown from 60-70 units finds the guard: step out to clean range for a moment
+function cleanRange(b, d, ty) {
+  const dist = (d.y - b.y) * b.face;
+  return G.time - (b.ai.gloveT ?? -9) < 0.6 && dist < 74 && !b.ai.push ? d.y - b.face * 80 : ty;
+}
+
 // ---------- AI ----------
 function aiThink(b, dt) {
   const d = opp(b), cfg = DIFF[b.ai.diff || G.diff], a = b.ai;
+  if (b.dazeT > 0) return flee(b, d, dt);
   if (cfg.tactical) return aiTactical(b, d, cfg, dt);
+  if (cfg.style) return aiStyled(b, d, cfg, dt);
   a.t -= dt; a.cool -= dt; a.modeT -= dt;
   if (a.t <= 0) {
     a.t = cfg.react * (0.7 + Math.random() * 0.6);
     // mode selection
     const lowSt = b.stamina < cfg.rest, safe = b.stamina > cfg.rest + 35;
-    if (a.mode === 'press' && lowSt) { a.mode = 'retreat'; a.modeT = 1 + Math.random(); }
+    a.rush = underAssault(b, d, cfg);
+    // being rushed: stay in and fight back (backing off only gets us pinned);
+    // a rusher who has run dry gets pressed
+    if (a.rush && b.stamina > RUSH_KEEP) a.mode = 'press';
+    else if (cfg.assault && G.time - a.rushAt < RUSH_MEMORY * 2 && d.stamina < 30 && b.stamina > 25 && b.stamina > d.stamina + 10) a.mode = 'press';
+    else if (a.mode === 'press' && lowSt) { a.mode = 'retreat'; a.modeT = 1 + Math.random(); }
     else if (a.mode === 'retreat' && safe && a.modeT <= 0) a.mode = 'press';
     else if (a.mode === 'press' && Math.random() < 0.04) { a.mode = 'circle'; a.modeT = 0.8 + Math.random(); a.circ = Math.random() < 0.5 ? -1 : 1; }
     else if (a.mode === 'circle' && a.modeT <= 0) a.mode = 'press';
-    if (Math.random() < 0.35) a.hand = Math.random() < 0.5 ? 0 : 1;
-    // mostly avoid chaining the same arm (it costs extra stamina)
-    if (chainCount(b, a.hand) > 0 && Math.random() < 0.6) a.hand = 1 - a.hand;
+    if (chainEdge(b, b.lastHand)) a.hand = b.lastHand;  // stay lined up for the follow-up
+    else {
+      if (Math.random() < 0.35) a.hand = Math.random() < 0.5 ? 0 : 1;
+      // mostly avoid chaining the same arm (it costs extra stamina)
+      if (chainCount(b, a.hand) > 0 && Math.random() < 0.6) a.hand = 1 - a.hand;
+    }
     const s = a.hand === 0 ? -1 : 1;
     // want our punching glove's end point on their nose
     const err = (Math.random() * 2 - 1) * cfg.aim;
     a.tx = d.x + b.face * s * (PUNCH_X + 3) + err;
-    const range = a.mode === 'retreat' ? 150 : a.mode === 'circle' ? 85 : 64 + Math.random() * 8;
+    // (ring-wise boxers back off only to mid-ring: deep retreats end on the ropes against a rusher)
+    const range = a.mode === 'retreat' ? (cfg.assault ? 115 : 150) : a.mode === 'circle' ? 85 : 64 + Math.random() * 8;
     a.ty = d.y - b.face * range;
     if (a.mode === 'circle') a.tx = d.x + a.circ * 60;
+    a.push = wantPush(b, cfg);
+    if (a.push) a.ty = d.y;  // walk straight into them, glove still lined up
   }
-  let mx = a.tx - b.x, my = a.ty - b.y;
+  // being rushed: keep the nearer hand dead on their nose, every frame, to beat them to the punch
+  if (a.rush && !a.push && a.mode !== 'retreat') a.tx = d.x + b.face * (a.hand === 0 ? -1 : 1) * PUNCH_X;
+  let mx = a.tx - b.x, my = cleanRange(b, d, a.ty) - b.y;
   // keep inside ring when retreating: slide sideways instead
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
   ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
   // decide to punch
+  if (tryChain(b, cfg)) return;
+  // being rushed: whoever lands first stuns the other, so fire the moment either hand lines up
+  if (a.rush && fireFirst(b, d, cfg)) return;
   if (a.mode !== 'retreat' && a.cool <= 0 && b.stamina > cfg.rest - 10 && b.stun <= 0) {
     const s = a.hand === 0 ? -1 : 1;
     const gx = b.x - b.face * s * PUNCH_X;
     const dist = (d.y - b.y) * b.face;
-    if (dist > 40 && dist < 90 && Math.abs(gx - d.x) < 12 + cfg.aim && Math.random() < cfg.aggr) {
+    if (dist > 40 && dist < 90 && Math.abs(gx - d.x) < 12 + cfg.aim && Math.random() < cfg.aggr && shotOK(b, cfg, a.hand)) {
       if (throwPunch(b, a.hand)) a.cool = cfg.cool * (0.6 + Math.random() * 0.8);
     } else if (dist > 40 && dist < 80 && Math.random() < 0.02 * cfg.aggr) {
       if (throwPunch(b, 1 - a.hand)) a.cool = cfg.cool; // jab to keep them busy
     }
   }
+}
+
+// Hit in the eye or nose: back straight away from the opponent, sliding
+// sideways towards the open side when the ropes behind are close.
+function flee(b, d, dt) {
+  let mx = Math.sign(b.x - d.x || 1) * 0.35, my = -b.face;
+  // being rushed: backing straight off only gets us pinned, so get off their line instead
+  if (b.ai.rush) { mx = ropeSide(b, d) || Math.sign(W / 2 - b.x) || 1; my = -b.face * 0.3; }
+  const room = b.face > 0 ? b.y - 30 : H - 30 - b.y;
+  if (room < 25) {
+    my *= room / 25;
+    const side = b.x < 45 ? 1 : b.x > W - 45 ? -1 : Math.sign(b.x - d.x || 1);  // away from them, not into a corner
+    mx = side;
+  }
+  const l = Math.hypot(mx, my) || 1;
+  moveBoxer(b, mx / l, my / l, dt);
+  b.ai.t = 0;  // re-plan as soon as it's over
 }
 
 // Pro opponent: paces stamina, counter-punches into the side you just opened,
@@ -517,7 +901,9 @@ function aiTactical(b, d, cfg, dt) {
   if (a.t <= 0) {
     a.t = cfg.react * (0.8 + Math.random() * 0.4);
     const lead = b.points - d.points, late = G.timer < 8;
-    if (b.stamina < cfg.rest) { a.mode = 'recover'; }
+    a.rush = underAssault(b, d, cfg);
+    if (a.rush && b.stamina > RUSH_KEEP) a.mode = 'kill';           // rushed: stand and trade (see underAssault)
+    else if (b.stamina < cfg.rest) { a.mode = 'recover'; }
     else if (a.mode === 'recover' && b.stamina < 55) { /* keep recovering */ }
     else if (d.stamina < 40 || d.health < 30 || (late && lead < 0)) a.mode = 'kill';
     else if (late && lead > 0) a.mode = 'guard';
@@ -527,7 +913,9 @@ function aiTactical(b, d, cfg, dt) {
     // pick the hand that needs the smaller step to line up with their nose
     const need = i => d.x + b.face * (i === 0 ? -1 : 1) * PUNCH_X;
     // step cost to line up each hand, plus a penalty for chaining the same arm
-    const score = i => Math.abs(need(i) - b.x) + 25 * chainCount(b, i);
+    // (none when a same-hand follow-up gives us the edge)
+    const edge = chainEdge(b, b.lastHand);
+    const score = i => Math.abs(need(i) - b.x) + (edge && i === b.lastHand ? -100 : 25 * chainCount(b, i));
     a.hand = score(0) < score(1) ? 0 : 1;
     const err = (Math.random() * 2 - 1) * cfg.aim;
     a.tx = need(a.hand) + err;
@@ -536,25 +924,140 @@ function aiTactical(b, d, cfg, dt) {
     // step in right after they throw: their glove is out, our window is open
     if (theyOpen >= 0 && a.mode !== 'recover' && dist < 120) a.ty = d.y - b.face * 64;
     // sidestep a punch that is lined up on our head
-    if (theyThrow >= 0 && aligned && dist < 100 && Math.random() < 0.6) {
+    a.slip = theyThrow >= 0 && aligned && dist < 100 && Math.random() < 0.6;
+    if (a.slip) {
       const side = b.x < W / 2 ? 1 : -1;
       a.tx = b.x + side * 34; a.ty = b.y - b.face * 12;
     }
     if (a.mode === 'recover' && aligned) a.tx = d.x + (b.x < d.x ? -55 : 55);
+    a.push = wantPush(b, cfg);
+    if (a.push) { a.tx = need(a.hand); a.ty = d.y; }  // walk straight into them, glove still lined up
   }
-  let mx = a.tx - b.x, my = a.ty - b.y;
+  // rushed: keep the hand dead on their nose, every frame, to beat them to the punch
+  if (a.rush && !a.push && !a.slip && a.mode !== 'recover') a.tx = d.x + b.face * (a.hand === 0 ? -1 : 1) * PUNCH_X;
+  let mx = a.tx - b.x, my = cleanRange(b, d, a.ty) - b.y;
   const l = Math.hypot(mx, my);
   if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
   ({ mx, my } = avoidPush(b, mx, my));
   moveBoxer(b, mx, my, dt);
+  if (tryChain(b, cfg)) return;
+  if (a.rush && fireFirst(b, d, cfg)) return;
   // punch only clean shots at the nose, and only with stamina to spare
   if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0 || dist < 40 || dist > 88) return;
   const reserve = a.mode === 'kill' ? 12 : 22;
   if (b.stamina < reserve) return;
   const off = Math.abs(handX(a.hand) - d.x);
   const counter = theyOpen >= 0;
-  if (off < 6 + (counter ? 4 : 0) && Math.random() < cfg.aggr) {
+  if (off < 6 + (counter ? 4 : 0) && Math.random() < cfg.aggr && shotOK(b, cfg, a.hand)) {
     if (throwPunch(b, a.hand)) a.cool = cfg.cool * (counter ? 0.5 : 0.8 + Math.random() * 0.6);
+  }
+}
+
+// Champion opponents with a boxing style. Same reflexes as Champion, but the
+// ring plan comes from STYLES:
+// - Out-Boxer: works at the end of its reach, throws long straight shots,
+//   steps back out after each one, slips punches and circles off the ropes.
+// - Swarmer: walks into the pocket, weaves side to side, throws fast
+//   alternating punches and body shots, pins tired opponents on the ropes.
+// - Slugger: plods forward and waits for one clean, heavy shot.
+// - Boxer-Puncher: boxes outside while the opponent is fresh, switches to
+//   fighting inside once they tire, get hurt or reach the ropes.
+function aiStyled(b, d, cfg, dt) {
+  const a = b.ai, st = STYLES[cfg.style];
+  a.t -= dt; a.cool -= dt; a.modeT -= dt; a.backT = (a.backT || 0) - dt;
+  if (cfg.style === 'puncher' && (a.modeT <= 0 || !a.plan)) {
+    // re-read the fight about once a second
+    const behind = b.points < d.points && G.timer < 10;
+    const inside = !b.shocked && b.stamina > 40 &&
+      (d.shocked || d.stamina < 50 || d.health < b.health - 15 || atRopes(d) || behind);
+    a.plan = inside ? st.inside : st.outside; a.modeT = 0.8 + Math.random() * 0.5;
+  }
+  const P = st.plan || a.plan, skill = cfg.skill || 1;  // lower levels slip and counter less often
+  // lower levels also manage stamina like their level: back off earlier, keep more in reserve
+  const rest = skill < 1 ? Math.max(P.rest, cfg.rest - 5) : P.rest;
+  const reserve = skill < 1 ? Math.max(P.reserve, cfg.rest - 15) : P.reserve;
+  const dist = (d.y - b.y) * b.face;
+  const handX = i => b.x - b.face * (i === 0 ? -1 : 1) * PUNCH_X;
+  const theirX = i => d.x - d.face * (i === 0 ? -1 : 1) * PUNCH_X;
+  const theyThrow = d.punches.findIndex(p => p.t >= 0 && p.t < EXT);
+  const theyOpen = d.punches.findIndex(p => p.t >= 0);
+  const aligned = Math.min(Math.abs(theirX(0) - b.x), Math.abs(theirX(1) - b.x)) < 12;
+  const hurt = d.shocked || d.stun > 0.05 || d.stamina < 30 || d.health < 25;
+  if (a.t <= 0) {
+    a.t = cfg.react * (0.8 + Math.random() * 0.4);
+    a.rush = underAssault(b, d, cfg);
+    if (a.rush && b.stamina > RUSH_KEEP) a.mode = 'work';         // rushed: stand and trade (see underAssault)
+    else if (b.stamina < rest) a.mode = 'recover';
+    else if (a.mode === 'recover' && b.stamina < rest + 30 && !hurt) { /* keep recovering */ }
+    else a.mode = 'work';
+    // which hand, and aim it at the nose or (body shot) wide on a shoulder
+    const edge = chainEdge(b, b.lastHand);
+    if (edge) a.hand = b.lastHand;
+    else {
+      const need = i => d.x + b.face * (i === 0 ? -1 : 1) * PUNCH_X;
+      const score = i => Math.abs(need(i) - b.x) + 25 * chainCount(b, i);
+      a.hand = score(0) < score(1) ? 0 : 1;
+    }
+    const s = a.hand === 0 ? -1 : 1;
+    // a body shot lands wide of their guard glove, on the shoulder
+    let wide = 0;
+    if (a.bodyShot && !edge && G.time - (a.bodyT || 0) < 1.2) {
+      // the near shoulder, or the far one if the ropes are in the way
+      for (const side of b.x < d.x ? [-1, 1] : [1, -1]) {
+        const sx = d.x + side * 44 + b.face * s * PUNCH_X;
+        if (sx > 34 && sx < W - 34) { wide = side * 44; break; }
+      }
+    }
+    if (!wide) a.bodyShot = false;
+    a.aimX = d.x + wide;                                // where our glove should land
+    a.standX = a.aimX + b.face * s * PUNCH_X;           // where we stand for that
+    a.tx = a.standX + (Math.random() * 2 - 1) * cfg.aim;
+    let range = a.mode === 'recover' ? Math.max(P.range, 105) : P.range;
+    if (hurt && a.mode === 'work') range = Math.min(range, 66);   // everyone steps in on a hurt opponent
+    a.ty = d.y - b.face * range;
+    // counter: step in while their glove is out
+    if (theyOpen >= 0 && a.mode === 'work' && dist < 120 && P.back > 0 && Math.random() < skill) a.ty = d.y - b.face * Math.min(range, 72);
+    // slip a punch lined up on our head
+    if (theyThrow >= 0 && aligned && dist < 100 && Math.random() < P.sidestep * skill) {
+      const side = b.x < W / 2 ? 1 : -1;
+      a.tx = b.x + side * 34; a.ty = b.y - b.face * (P.back > 0 ? 14 : 4);
+    }
+    // recovering: get off the line of fire
+    if (a.mode === 'recover' && aligned) a.tx = d.x + (b.x < d.x ? -55 : 55);
+    // out-fighters don't let themselves be trapped: slide along to open space
+    if (P.back > 0 && nearRopes(b, 70)) a.tx += (W / 2 - b.x) * 0.5;
+    a.push = wantPush(b, cfg);
+    if (a.push) { a.tx = a.standX; a.ty = d.y; }
+  }
+  let tx = a.tx, ty = a.ty;
+  if (a.rush && !a.push && a.mode === 'work' && !a.bodyShot) tx = a.standX;  // rushed: stay dead on their nose
+  // hit and move: back out of range right after throwing
+  if (a.backT > 0 && a.backT <= P.back && !a.push) ty = d.y - b.face * (P.range + 22);
+  // head movement while waiting for the next shot
+  if (P.weave && a.cool > 0.05 && !a.push) tx += Math.sin(G.time * 7) * P.weave;
+  let mx = tx - b.x, my = cleanRange(b, d, ty) - b.y;
+  const l = Math.hypot(mx, my);
+  if (l < 3) { mx = 0; my = 0; } else { mx /= l; my /= l; if (l < 14) { mx *= l / 14; my *= l / 14; } }
+  ({ mx, my } = ropeCraft(b, d, cfg, mx, my, dt));
+  ({ mx, my } = avoidPush(b, mx, my));
+  moveBoxer(b, mx, my, dt);
+  if (tryChain(b, cfg)) return;
+  if (a.rush && fireFirst(b, d, cfg)) return;
+  if ((a.mode === 'recover' && !(theyOpen >= 0 && b.stamina > 18)) || a.cool > 0 || b.stun > 0) return;
+  if (dist < P.dmin || dist > P.dmax || b.stamina < (hurt ? reserve * 0.5 : reserve)) return;
+  const off = Math.abs(handX(a.hand) - a.aimX);
+  const counter = theyOpen >= 0;
+  // sloppier (lower level) boxers settle for less well lined-up shots
+  if (off < P.tol + (cfg.aim - 2) + (counter ? 3 : 0) && Math.random() < cfg.aggr && shotOK(b, cfg, a.hand, a.bodyShot ? 'body' : 'head')) {
+    if (throwPunch(b, a.hand)) {
+      // style sets the rhythm, the level adds its own extra hesitation
+      a.cool = (DIFF.pro.cool * P.coolK + cfg.cool - DIFF.pro.cool) * (cfg.tempo || 1) * (counter ? 0.6 : 0.8 + Math.random() * 0.5);
+      if (P.back) a.backT = P.back + EXT;   // step back out once the punch has landed
+      a.bodyShot = Math.random() < P.body;   // what the next shot goes for
+      a.bodyT = G.time;
+      a.t = Math.min(a.t, 0.05);          // re-plan quickly: next hand, next target
+    }
   }
 }
 
@@ -585,13 +1088,14 @@ function update(dt) {
   // human (or AI in sim mode)
   if (G.sim) aiThink(red, dt);
   else {
+    if (input.leap) leap(red, input.leap.x, input.leap.y);
     moveBoxer(red, input.dx, input.dy, dt);
     if (input.punch[0]) throwPunch(red, 0);
     if (input.punch[1]) throwPunch(red, 1);
   }
   aiThink(blue, dt);
 
-  for (const b of boxers) b.stun = Math.max(0, b.stun - dt);
+  for (const b of boxers) { b.stun = Math.max(0, b.stun - dt); b.dazeT = Math.max(0, b.dazeT - dt); b.blurT = Math.max(0, b.blurT - dt); b.shockT = Math.max(0, b.shockT - dt); }
   updatePunches(red, dt); updatePunches(blue, dt);
   // referee steps in when a boxer is being nailed to the ropes
   if (hasRef()) for (const b of boxers) {
@@ -631,9 +1135,9 @@ function update(dt) {
   // stamina regen: faster with more health
   for (const b of boxers) {
     // shocked boxers recover at half speed and stay shocked until back to SHOCK_END
-    const rate = REGEN * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.shocked ? 0.5 : 1);
+    const rate = REGEN * traits(b).regen * (0.25 + 0.75 * Math.max(0, b.health) / 100) * (b.shocked ? 0.5 : 1);
     b.stamina = Math.min(100, b.stamina + rate * dt);
-    if (b.shocked && b.stamina >= SHOCK_END) b.shocked = false;
+    if (b.shocked && b.stamina >= SHOCK_END && !(b.shockT > 0)) b.shocked = false;
   }
 
   // end conditions
@@ -649,6 +1153,7 @@ function update(dt) {
 function endRound(how, winner, loser) {
   G.state = 'roundEnd'; G.msgT = 2.2; sound('bell');
   if (winner) winner.rounds++;
+  G.fightTime = (G.fightTime || 0) + (ROUND_TIME - G.timer);
   G.result = { how, winner, loser, round: G.round };
   const matchOver = how === 'ko' || G.round >= rounds();
   G.result.matchOver = matchOver;
@@ -657,9 +1162,10 @@ function endRound(how, winner, loser) {
 }
 
 function nextAfterRound() {
-  if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) showMatchCard(); return; }
-  // Champion: health doubles between rounds (never above 100)
-  if (G.level && G.level.heal) for (const b of boxers) b.health = Math.min(100, b.health * 2);
+  if (G.result.matchOver) { G.state = 'matchEnd'; if (!G.sim) { recordMatch(); showMatchCard(); } return; }
+  // Between rounds: Trained gets back half its lost health, Champion doubles what's left (never above 100)
+  if (G.level && G.level.heal) for (const b of boxers)
+    b.health = G.level.heal === 'half' ? b.health + (100 - b.health) / 2 : Math.min(100, b.health * 2);
   G.round++; startRound();
 }
 
@@ -668,30 +1174,92 @@ function cn(b) { return b === red ? '<span class="red">RED (you)</span>' : '<spa
 function showTitle() {
   overlay.innerHTML = `<div class="card">
     <h1>🥊 TOP-DOWN BOXING</h1>
-    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 30-second rounds: 3 per fight, 12 at Champion level.</p>
-    <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point.</p>
+    <p><b class="red">Red</b> is you, <b class="blue">blue</b> is the computer. 30-second rounds: 3 in Rookie fights, 6 in Trained fights, 12 in Champion fights.</p>
+    <p>Move with the pad, punch with <b>L</b> / <b>R</b>. Every punch costs stamina, and chaining the same arm costs more: switch hands. Pushing into your opponent burns stamina too. Line your glove up with their <b>nose</b> for big damage. Each face hit = 1 point. A clean face shot lands on the <b>eye</b> (they back off for a second), the <b>nose</b> (same, double damage) or the <b>chin</b> (shocked for 2 seconds).</p>
     <p>At zero stamina you're shocked: you can't punch until you recover, and hits go straight to your health. Health never comes back: at zero it's a KO. Rounds are won on points or by KO.</p>
-    <div class="row">
+    <div class="row split">
       <button id="chooseBtn">Choose your Fight</button>
+      <button id="statsBtn" class="alt">Stats</button>
     </div></div>`;
   document.getElementById('chooseBtn').onclick = () => { audio(); showLevels(); };
+  document.getElementById('statsBtn').onclick = () => { audio(); showStats(); };
 }
 // Levels, grouped in three columns by difficulty. Add new fights to a column's list.
 const LEVELS = [
-  { col: 'Easy',   levels: [{ name: 'Easy',   diff: 'easy' }] },
-  { col: 'Medium', levels: [{ name: 'Medium', diff: 'medium' }] },
-  { col: 'Hard',   levels: [{ name: 'Hard',   diff: 'hard' }, { name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true }] }
+  { col: 'Rookie',   color: '#2f9e4f', levels: [{ name: 'Rookie',  diff: 'easy' },
+    { name: 'Out-Boxer', diff: 'outboxer-easy' }, { name: 'Swarmer', diff: 'swarmer-easy' },
+    { name: 'Slugger', diff: 'slugger-easy' }, { name: 'Boxer-Puncher', diff: 'puncher-easy' }] },
+  { col: 'Trained',  color: '#e07b1f', levels: [{ name: 'Trained', diff: 'medium', rounds: 6, heal: 'half' },
+    { name: 'Out-Boxer', diff: 'outboxer-medium', rounds: 6, heal: 'half' }, { name: 'Swarmer', diff: 'swarmer-medium', rounds: 6, heal: 'half' },
+    { name: 'Slugger', diff: 'slugger-medium', rounds: 6, heal: 'half' }, { name: 'Boxer-Puncher', diff: 'puncher-medium', rounds: 6, heal: 'half' }] },
+  { col: 'Champion', color: '#c93434', levels: [{ name: 'Champion', diff: 'pro', rounds: 12, heal: true, referee: true },
+    // champion fights against the four boxing styles (see STYLES)
+    { name: 'Out-Boxer',     diff: 'outboxer', rounds: 12, heal: true, referee: true },
+    { name: 'Swarmer',       diff: 'swarmer',  rounds: 12, heal: true, referee: true },
+    { name: 'Slugger',       diff: 'slugger',  rounds: 12, heal: true, referee: true },
+    { name: 'Boxer-Puncher', diff: 'puncher',  rounds: 12, heal: true, referee: true }] }
 ];
 function showLevels() {
   overlay.innerHTML = `<div class="card levels"><h2>Choose your Fight</h2>
-    <div class="cols">${LEVELS.map((c, ci) => `<div class="col" aria-label="${c.col}">
+    <div class="cols">${LEVELS.map((c, ci) => `<div class="col" aria-label="${c.col}" style="background:${c.color}">
       ${c.levels.map((l, li) => `<button data-c="${ci}" data-l="${li}">${l.name}</button>`).join('')}
     </div>`).join('')}</div>
     <div class="row"><button id="backBtn" class="alt">Back</button></div></div>`;
   overlay.querySelectorAll('.col button').forEach(btn => btn.onclick = () => {
     audio(); const l = LEVELS[btn.dataset.c].levels[btn.dataset.l];
-    G.level = l; G.diff = l.diff; newMatch();
+    G.level = Object.assign({ col: LEVELS[btn.dataset.c].col }, l); G.diff = l.diff; newMatch();
   });
+  document.getElementById('backBtn').onclick = showTitle;
+}
+// ---------- Stats (saved on this device) ----------
+const STATS_KEY = 'topdownBoxingStats';
+let memStats = null;   // fallback when the browser blocks storage
+function loadStats() {
+  let s = memStats;
+  try { const raw = localStorage.getItem(STATS_KEY); if (raw) s = JSON.parse(raw); } catch (e) {}
+  return Object.assign({ fights: 0, wins: 0, losses: 0, draws: 0, fastestKO: null, levels: {} }, s || {});
+}
+function saveStats(s) {
+  memStats = s;
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); } catch (e) {}
+}
+const levelKey = l => l.col + '|' + l.name;
+function recordMatch() {
+  if (!G.level) return;
+  const s = loadStats(), w = matchWinner(), r = G.result;
+  s.fights++;
+  if (w === red) s.wins++; else if (w === blue) s.losses++; else s.draws++;
+  const lv = s.levels[levelKey(G.level)] = s.levels[levelKey(G.level)] || { played: 0, wins: 0 };
+  lv.played++;
+  if (w === red) lv.wins++;
+  if (w === red && r.how === 'ko') {
+    const t = Math.round(G.fightTime);
+    if (!s.fastestKO || t < s.fastestKO.t) s.fastestKO = { t, round: r.round, col: G.level.col, name: G.level.name };
+  }
+  saveStats(s);
+}
+function fmtTime(t) { return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+function showStats() {
+  const s = loadStats(), ko = s.fastestKO;
+  const rows = [];
+  LEVELS.forEach(c => c.levels.forEach(l => {
+    const lv = s.levels[c.col + '|' + l.name];
+    if (!lv) return;
+    const name = l.name === c.col ? l.name : c.col + ' · ' + l.name;
+    rows.push(`<tr><td><i style="background:${c.color}"></i>${name}</td><td>${lv.wins}/${lv.played}</td></tr>`);
+  }));
+  const bal = s.wins - s.losses;
+  overlay.innerHTML = `<div class="card stats"><h2>Stats</h2>
+    <div class="tiles">
+      <div class="tile"><b>${s.fights}</b><span class="lab">Matches fought</span></div>
+      <div class="tile"><b><span class="red">${s.wins}</span> – <span class="blue">${s.losses}</span></b><span class="lab">Wins – Losses</span>
+        <small>Balance ${bal > 0 ? '+' : ''}${bal}${s.draws ? ' · ' + s.draws + ' draw' + (s.draws > 1 ? 's' : '') : ''}</small></div>
+      <div class="tile" style="grid-column: span 2"><b>${ko ? fmtTime(ko.t) : '–'}</b><span class="lab">Fastest KO</span>
+        ${ko ? `<small>Round ${ko.round} · ${ko.name === ko.col ? ko.name : ko.col + ' · ' + ko.name}</small>` : ''}</div>
+    </div>
+    ${rows.length ? `<table class="lvl"><tr><th>Level</th><th>Won</th></tr>${rows.join('')}</table>`
+      : '<p>No fights yet. Pick one under Choose your Fight.</p>'}
+    <div class="row"><button id="backBtn" class="alt">Back</button></div></div>`;
   document.getElementById('backBtn').onclick = showTitle;
 }
 function showRoundCard() {
@@ -702,16 +1270,19 @@ function showRoundCard() {
   overlay.innerHTML = `<div class="card"><h2>${head}</h2>
     <div class="score"><span class="red">${red.points}</span> : <span class="blue">${blue.points}</span></div>
     <p>Rounds won: <span class="red">${red.rounds}</span> – <span class="blue">${blue.rounds}</span></p>
-    <p>${G.level && G.level.heal ? 'Each boxer’s remaining health doubles (up to 100).' : 'Health carries over.'} Stamina refills for the next round.</p>
+    <p>${!G.level || !G.level.heal ? 'Health carries over.' : G.level.heal === 'half' ? 'Each boxer gets back half of their lost health.' : 'Each boxer’s remaining health doubles (up to 100).'} Stamina refills for the next round.</p>
     <div class="row"><button id="nextBtn">${r.matchOver ? 'See result' : 'Next round'}</button></div></div>`;
   document.getElementById('nextBtn').onclick = () => { audio(); nextAfterRound(); };
 }
-function showMatchCard() {
+function matchWinner() {
   const r = G.result;
-  let w = null;
-  if (r.how === 'ko') w = r.winner;
-  else if (red.rounds !== blue.rounds) w = red.rounds > blue.rounds ? red : blue;
-  else if (red.totalPoints !== blue.totalPoints) w = red.totalPoints > blue.totalPoints ? red : blue;
+  if (r.how === 'ko') return r.winner;
+  if (red.rounds !== blue.rounds) return red.rounds > blue.rounds ? red : blue;
+  if (red.totalPoints !== blue.totalPoints) return red.totalPoints > blue.totalPoints ? red : blue;
+  return null;
+}
+function showMatchCard() {
+  const r = G.result, w = matchWinner();
   const title = w === red ? '🏆 YOU WIN!' : w === blue ? 'CPU wins' : 'Draw!';
   overlay.innerHTML = `<div class="card"><h1>${title}</h1>
     <p>${r.how === 'ko' ? 'By knockout in round ' + r.round : 'On points after ' + rounds() + ' rounds'}</p>
@@ -768,8 +1339,10 @@ function drawBoxer(b) {
   ctx.translate(b.x, b.y); ctx.rotate(b.visAngle);
   // local drawing: forward = -y, right hand = +x
   const sw = Math.sin(b.walk) * 7 * Math.min(1, b.moving);
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.beginPath(); ctx.ellipse(3, 4, 40, 30, 0, 0, Math.PI * 2); ctx.fill();
+  const hop = b.leapT > 0 ? Math.sin(Math.PI * (1 - b.leapT / LEAP_TIME)) : 0; // 0..1..0 during a leap
+  // shadow (drifts and fades while in the air)
+  ctx.fillStyle = `rgba(0,0,0,${0.15 - 0.06 * hop})`; ctx.beginPath(); ctx.ellipse(3 + 6 * hop, 4 + 6 * hop, 40 - 4 * hop, 30 - 3 * hop, 0, 0, Math.PI * 2); ctx.fill();
+  if (hop) ctx.scale(1 + 0.12 * hop, 1 + 0.12 * hop);   // closer to the camera = bigger
   // feet / legs (decoration)
   ctx.fillStyle = '#222';
   for (const s of [-1, 1]) {
@@ -910,6 +1483,21 @@ function draw() {
   }
   ctx.restore();
   drawHud();
+  drawDaze();
+}
+// Hit in the eye or nose: your view blurs slightly and red creeps in from the sides for 1 s
+let blurPx = 0;
+function drawDaze() {
+  const k = G.state === 'fight' || G.state === 'break' ? Math.min(1, red.blurT / DAZE_T) : 0;
+  const px = Math.round(k * 2.2 * 10) / 10;
+  if (px !== blurPx) { blurPx = px; cvs.style.filter = px > 0 ? `blur(${px}px)` : ''; }
+  if (k <= 0) return;
+  const w = view.w, h = view.h, e = w * 0.22;
+  for (const [x0, x1] of [[0, e], [w, w - e]]) {
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, `rgba(200,0,0,${0.6 * k})`); g.addColorStop(1, 'rgba(200,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(Math.min(x0, x1), 0, e, h);
+  }
 }
 
 // ---------- Loop ----------
